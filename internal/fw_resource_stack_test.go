@@ -526,18 +526,22 @@ func TestStackResource_WebhookKeptOnUpdate(t *testing.T) {
 	f := newDkFake(t)
 	newFakeStacks(f)
 
-	config := func(ref string, webhook bool) string {
+	config := func(ref string, webhook bool, repo ...string) string {
+		url := "https://example.com/repo.git"
+		if len(repo) > 0 {
+			url = repo[0]
+		}
 		return f.provider() + fmt.Sprintf(`
 resource "portainer_stack" "s" {
   name                      = "git"
   deployment_type           = "standalone"
   method                    = "repository"
   endpoint_id               = 1
-  repository_url            = "https://example.com/repo.git"
+  repository_url            = %q
   repository_reference_name = %q
   file_path_in_repository   = "docker-compose.yml"
   stack_webhook             = %v
-}`, ref, webhook)
+}`, url, ref, webhook)
 	}
 	var first, second string
 	sentWebhook := func() string {
@@ -612,6 +616,23 @@ resource "portainer_stack" "s" {
 					}
 					return nil
 				},
+			},
+			{
+				// A replacement plans the new stack with no prior state, so
+				// its webhook is unknown and the create's new one is taken.
+				Config: config("refs/heads/main", true, "https://example.com/other.git"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("portainer_stack.s", plancheck.ResourceActionDestroyBeforeCreate),
+						plancheck.ExpectUnknownValue("portainer_stack.s", tfjsonpath.New("webhook_id")),
+					},
+				},
+				Check: resource.TestCheckResourceAttrWith("portainer_stack.s", "webhook_id", func(v string) error {
+					if v == "" || v == second {
+						return fmt.Errorf("the replacement kept webhook %q, want a new one", v)
+					}
+					return nil
+				}),
 			},
 		},
 	})
