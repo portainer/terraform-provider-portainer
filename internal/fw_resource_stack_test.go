@@ -302,6 +302,12 @@ func (fs *fakeStacks) register(f *dkFake) {
 	})
 }
 
+func (fs *fakeStacks) put(s *fakeStack) {
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	fs.stacks[s.ID] = s
+}
+
 func (fs *fakeStacks) get(id int) *fakeStack {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
@@ -1224,7 +1230,7 @@ func TestWaitForStackSettled_Errors(t *testing.T) {
 
 	f := newDkFake(t)
 	fs := newFakeStacks(f)
-	fs.stacks[1] = &fakeStack{ID: 1, Status: 1, deployingPolls: 1 << 30}
+	fs.put(&fakeStack{ID: 1, Status: 1, deployingPolls: 1 << 30})
 	client := &APIClient{Endpoint: f.srv.URL, APIKey: "k", HTTPClient: http.Client{}}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -1232,7 +1238,9 @@ func TestWaitForStackSettled_Errors(t *testing.T) {
 		t.Errorf("expected a timeout naming the stack, got %v", err)
 	}
 
-	fs.stacks[2] = &fakeStack{ID: 2, Status: 1, failWith: "boom"}
+	// The request the timeout above abandoned may still be served: add the
+	// stack under the lock the handlers take.
+	fs.put(&fakeStack{ID: 2, Status: 1, failWith: "boom"})
 	if err := waitForStackLockReleased(context.Background(), client, "2"); err != nil {
 		t.Errorf("a failed earlier deployment must not block a mutation: %v", err)
 	}
