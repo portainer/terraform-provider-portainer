@@ -194,7 +194,35 @@ func stackModifyPlan(_ context.Context, p *dkPlan) error {
 	if err := stackFilePathPlan(p); err != nil {
 		return err
 	}
+	if err := stackWebhookPlan(p); err != nil {
+		return err
+	}
 	return stackFileContentPlan(p)
+}
+
+// stackWebhookPlan keeps the webhook outputs of an update that leaves
+// stack_webhook alone, as portainer_edge_stack does (issue #167). Without it
+// the plan marks them unknown, the update finds no webhook_id and sends
+// Portainer a new one, and the URL a pipeline calls answers 404 after any
+// change to the stack. A stack with stack_webhook = true but no webhook in
+// state keeps them unknown: the update creates one.
+func stackWebhookPlan(p *dkPlan) error {
+	if p.creates {
+		return nil
+	}
+	planned, prior := p.PlannedValue("stack_webhook"), p.PriorValue("stack_webhook")
+	if !planned.IsKnown() || !planned.Equal(prior) {
+		return nil
+	}
+	if dkFromTF(planned) == true && dkFromTF(p.PriorValue("webhook_id")) == "" {
+		return nil
+	}
+	for _, key := range []string{"webhook_id", "webhook_url"} {
+		if err := p.SetPlanned(key, p.PriorValue(key)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // stackFilePathPlan keeps the path Portainer reports when the configuration

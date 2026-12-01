@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 func init() {
@@ -503,6 +505,152 @@ resource "portainer_stack" "s" {
 				ImportState:       true,
 				ImportStateId:     "1-1-standalone",
 				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// TestStackResource_WebhookKeptOnUpdate (issue #167): an update that leaves
+// stack_webhook alone plans the webhook outputs as known and sends Portainer
+// the same webhook, so the URL a pipeline calls keeps working. Turning
+// stack_webhook off removes the webhook, turning it on again creates a new
+// one, and the next update keeps that.
+func TestStackResource_WebhookKeptOnUpdate(t *testing.T) {
+	t.Parallel()
+	f := newDkFake(t)
+	newFakeStacks(f)
+
+	config := func(ref string, webhook bool) string {
+		return f.provider() + fmt.Sprintf(`
+resource "portainer_stack" "s" {
+  name                      = "git"
+  deployment_type           = "standalone"
+  method                    = "repository"
+  endpoint_id               = 1
+  repository_url            = "https://example.com/repo.git"
+  repository_reference_name = %q
+  file_path_in_repository   = "docker-compose.yml"
+  stack_webhook             = %v
+}`, ref, webhook)
+	}
+	var first, second string
+	sentWebhook := func() string {
+		au, _ := dkBody(t, f.last(t, "POST", "/stacks/1/git"))["AutoUpdate"].(map[string]interface{})
+		s, _ := au["Webhook"].(string)
+		return s
+	}
+	keepsWebhook := plancheck.ExpectKnownValue("portainer_stack.s", tfjsonpath.New("webhook_id"), knownvalue.NotNull())
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				Config: config("refs/heads/main", true),
+				Check: resource.TestCheckResourceAttrWith("portainer_stack.s", "webhook_id", func(v string) error {
+					if v == "" {
+						return fmt.Errorf("expected a webhook")
+					}
+					first = v
+					return nil
+				}),
+			},
+			{
+				Config: config("refs/heads/dev", true),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("portainer_stack.s", plancheck.ResourceActionUpdate), keepsWebhook},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					func(*terraform.State) error {
+						if got := sentWebhook(); got != first {
+							return fmt.Errorf("the update sent webhook %q, want %q kept", got, first)
+						}
+						return nil
+					},
+					resource.TestCheckResourceAttrWith("portainer_stack.s", "webhook_id", func(v string) error {
+						if v != first {
+							return fmt.Errorf("the webhook changed on update: %q -> %q", first, v)
+						}
+						return nil
+					}),
+				),
+			},
+			{
+				Config: config("refs/heads/dev", false),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_stack.s", "webhook_id", ""),
+					func(*terraform.State) error {
+						if got := sentWebhook(); got != "" {
+							return fmt.Errorf("turning stack_webhook off sent webhook %q", got)
+						}
+						return nil
+					},
+				),
+			},
+			{
+				Config: config("refs/heads/dev", true),
+				Check: resource.TestCheckResourceAttrWith("portainer_stack.s", "webhook_id", func(v string) error {
+					if v == "" || v == first {
+						return fmt.Errorf("turning stack_webhook on again gave webhook %q, want a new one", v)
+					}
+					second = v
+					return nil
+				}),
+			},
+			{
+				Config: config("refs/heads/main", true),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{keepsWebhook},
+				},
+				Check: func(*terraform.State) error {
+					if got := sentWebhook(); got != second {
+						return fmt.Errorf("the update sent webhook %q, want %q kept", got, second)
+					}
+					return nil
+				},
+			},
+		},
+	})
+}
+
+// TestStackResource_StringWebhookKeptOnUpdate (issue #167): a string stack
+// with a webhook gets the same webhook back when its content changes.
+func TestStackResource_StringWebhookKeptOnUpdate(t *testing.T) {
+	t.Parallel()
+	f := newDkFake(t)
+	newFakeStacks(f)
+
+	var first string
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				Config: f.provider() + fmt.Sprintf(stackStringConfig, "services: {}", true, "  stack_webhook = true"),
+				Check: resource.TestCheckResourceAttrWith("portainer_stack.s", "webhook_id", func(v string) error {
+					if v == "" {
+						return fmt.Errorf("expected a webhook")
+					}
+					first = v
+					return nil
+				}),
+			},
+			{
+				Config: f.provider() + fmt.Sprintf(stackStringConfig, "services: {web: {}}", true, "  stack_webhook = true"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectKnownValue("portainer_stack.s", tfjsonpath.New("webhook_id"), knownvalue.NotNull())},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					func(*terraform.State) error {
+						if got := dkBody(t, f.last(t, "PUT", "/stacks/1"))["webhook"]; got != first {
+							return fmt.Errorf("the update sent webhook %v, want %q kept", got, first)
+						}
+						return nil
+					},
+					resource.TestCheckResourceAttrWith("portainer_stack.s", "webhook_id", func(v string) error {
+						if v != first {
+							return fmt.Errorf("the webhook changed on update: %q -> %q", first, v)
+						}
+						return nil
+					}),
+				),
 			},
 		},
 	})
