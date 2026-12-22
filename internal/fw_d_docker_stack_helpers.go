@@ -10,8 +10,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -30,8 +28,8 @@ import (
 // portainer_docker_*, ...) were written against SDKv2's ResourceData, and
 // their behaviour - which attribute is read when, what Read refreshes and what
 // it leaves alone - is what existing configurations and states depend on.
-// They are served by the plugin framework through dkResource and
-// dkDataSource below, which hand the CRUD functions a dkBag: the attribute
+// They are served by the plugin framework through dkResource below, which
+// hands the CRUD functions a dkBag: the attribute
 // values of the plan, state or configuration as plain Go values (string, int,
 // bool, []interface{}, map[string]interface{}), read and written with the
 // zero-value semantics those functions were written for.
@@ -97,14 +95,6 @@ func dkResourceFields(attrs map[string]schema.Attribute, blocks map[string]schem
 			f.computed = true
 		}
 		out[name] = f
-	}
-	return out
-}
-
-func dkDataSourceFields(attrs map[string]dsschema.Attribute) map[string]*dkField {
-	out := map[string]*dkField{}
-	for name, a := range attrs {
-		out[name] = dkFieldOf(a)
 	}
 	return out
 }
@@ -1149,79 +1139,6 @@ func (r *dkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequ
 	if err := r.def.modifyPlan(ctx, p); err != nil {
 		dkAddError(&resp.Diagnostics, err)
 	}
-}
-
-// ---------------------------------------------------------------------------
-// Generic data source
-// ---------------------------------------------------------------------------
-
-type dkDataSourceDef struct {
-	typeSuffix string
-	schema     func(ctx context.Context) dsschema.Schema
-	read       dkCRUDFunc
-}
-
-type dkDataSource struct {
-	def    *dkDataSourceDef
-	client *APIClient
-}
-
-var _ datasource.DataSourceWithConfigure = (*dkDataSource)(nil)
-
-func dkNewDataSource(def *dkDataSourceDef) func() datasource.DataSource {
-	return func() datasource.DataSource { return &dkDataSource{def: def} }
-}
-
-func (s *dkDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + s.def.typeSuffix
-}
-
-func (s *dkDataSource) Schema(ctx context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	resp.Schema = s.def.schema(ctx)
-}
-
-func (s *dkDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	s.client = configuredClient(req.ProviderData, &resp.Diagnostics)
-}
-
-func (s *dkDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
-	sch := s.def.schema(ctx)
-	objType := sch.Type().TerraformType(ctx)
-	fields := dkDataSourceFields(sch.Attributes)
-	d := newDkBag(fields, objType)
-	d.loadValues(req.Config.Raw, false)
-	d.loadConfig(req.Config.Raw)
-
-	ctx, cancel := context.WithTimeout(ctx, dkDefaultTimeout)
-	defer cancel()
-	if err := s.def.read(ctx, d, s.client); err != nil {
-		dkAddError(&resp.Diagnostics, err)
-		return
-	}
-
-	out := map[string]tftypes.Value{}
-	for name, t := range d.types {
-		f := fields[name]
-		cv := d.ConfigValue(name)
-		switch {
-		case name == "id":
-			out[name] = dkStringValue(d.id)
-		case f != nil && !f.computed:
-			out[name] = cv
-		case f != nil && f.optional && !cv.IsNull():
-			out[name] = cv
-		case d.set[name] || (f != nil && f.optional):
-			v, err := dkToTF(d.Get(name), t)
-			if err != nil {
-				resp.Diagnostics.AddError("Failed to build the data source state", fmt.Sprintf("%s: %s", name, err))
-				return
-			}
-			out[name] = v
-		default:
-			out[name] = tftypes.NewValue(t, nil)
-		}
-	}
-	resp.State.Raw = tftypes.NewValue(objType, out)
 }
 
 // ---------------------------------------------------------------------------

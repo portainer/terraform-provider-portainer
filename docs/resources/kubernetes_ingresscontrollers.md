@@ -72,3 +72,18 @@ Ingress controller settings can be imported using the numeric environment ID:
 ```shell
 terraform import portainer_kubernetes_ingresscontrollers.example 5
 ```
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `environment_id`, the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+```hcl
+import {
+  to = portainer_kubernetes_ingresscontrollers.example
+  identity = {
+    environment_id = 5
+  }
+}
+```
+
+There is no list resource: every environment has exactly one of these settings. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

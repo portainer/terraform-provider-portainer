@@ -47,6 +47,8 @@ type registryResourceModel struct {
 	PasswordWO             types.String `tfsdk:"password_wo"`
 	PasswordWOVersion      types.Int64  `tfsdk:"password_wo_version"`
 	InstanceURL            types.String `tfsdk:"instance_url"`
+	GitlabProjectID        types.Int64  `tfsdk:"gitlab_project_id"`
+	GitlabProjectPath      types.String `tfsdk:"gitlab_project_path"`
 	AWSRegion              types.String `tfsdk:"aws_region"`
 	GithubUseOrganisation  types.Bool   `tfsdk:"github_use_organisation"`
 	GithubOrganisationName types.String `tfsdk:"github_organisation_name"`
@@ -114,7 +116,23 @@ func (r *registryResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Optional:    true,
 				Description: "Version of `password_wo`. Increment it to send a new password; the registry is updated in place.",
 			},
-			"instance_url":             registryReadString("Instance URL used by GitLab (type 4) registries to identify the GitLab instance."),
+			"instance_url": registryReadString("Instance URL used by GitLab (type 4) registries to identify the GitLab instance."),
+			"gitlab_project_id": schema.Int64Attribute{
+				Optional: true,
+				Computed: true,
+				Description: "GitLab (type 4) registries: ID of the GitLab project whose container registry this is, as the Portainer UI sets it when a GitLab registry is added per project. " +
+					"Portainer only takes it at creation, so changing a configured value replaces the registry. When unset, the value Portainer holds is reported.",
+				Validators:    []validator.Int64{int64validator.AtLeast(1)},
+				PlanModifiers: []planmodifier.Int64{registryKeepUnsetInt64{}, int64planmodifier.RequiresReplaceIfConfigured()},
+			},
+			"gitlab_project_path": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Description: "GitLab (type 4) registries: path (`group/project`) of the GitLab project whose container registry this is. " +
+					"Portainer only takes it at creation, so changing a configured value replaces the registry. When unset, the value Portainer holds is reported.",
+				Validators:    []validator.String{stringvalidator.LengthAtLeast(1)},
+				PlanModifiers: []planmodifier.String{registryKeepUnsetString{}, stringplanmodifier.RequiresReplaceIfConfigured()},
+			},
 			"aws_region":               registryReadString("AWS region used by ECR (type 7) registries."),
 			"github_use_organisation":  schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Whether the GitHub (type 8) registry should be scoped to an organisation rather than a user account."},
 			"github_organisation_name": registryReadString("Name of the GitHub organisation used when github_use_organisation is true (type 8)."),
@@ -226,7 +244,12 @@ func (r *registryResource) Create(ctx context.Context, req resource.CreateReques
 	case 1: // Quay.io
 		body.Quay = &registryOrganisation{UseOrganisation: plan.QuayUseOrganisation.ValueBool(), OrganisationName: plan.QuayOrganisationName.ValueString()}
 	case 4: // GitLab
-		body.Gitlab = &registryGitlab{InstanceURL: plan.InstanceURL.ValueString()}
+		body.Gitlab = &registryGitlab{
+			InstanceURL: plan.InstanceURL.ValueString(),
+			// Unset (unknown on create) is left out.
+			ProjectID:   plan.GitlabProjectID.ValueInt64(),
+			ProjectPath: plan.GitlabProjectPath.ValueString(),
+		}
 	case 7: // AWS ECR
 		body.Ecr = &registryEcr{Region: plan.AWSRegion.ValueString()}
 	case 8: // GitHub
@@ -343,10 +366,14 @@ func registryFinish(ctx context.Context, m, plan *registryResourceModel, state *
 		{&out.AWSRegion, &m.AWSRegion},
 		{&out.GithubOrganisationName, &m.GithubOrganisationName},
 		{&out.QuayOrganisationName, &m.QuayOrganisationName},
+		{&out.GitlabProjectPath, &m.GitlabProjectPath},
 	} {
 		if p.dst.IsUnknown() {
 			*p.dst = *p.src
 		}
+	}
+	if out.GitlabProjectID.IsUnknown() {
+		out.GitlabProjectID = m.GitlabProjectID
 	}
 	if out.Authentication.IsUnknown() {
 		out.Authentication = m.Authentication
@@ -376,6 +403,51 @@ func registryOptString(api string, prior types.String) types.String {
 	return types.StringValue(api)
 }
 
+// registryOptInt64 is registryOptString for a number and its 0.
+func registryOptInt64(api int64, prior types.Int64) types.Int64 {
+	if api == 0 && (prior.IsNull() || prior.IsUnknown()) {
+		return types.Int64Null()
+	}
+	return types.Int64Value(api)
+}
+
+// registryKeepUnsetString and registryKeepUnsetInt64 plan an attribute the
+// configuration leaves out as the state holds it (null included), so a value
+// Portainer reports for it, such as the GitLab project of a registry added in
+// the UI or before the attribute existed, never plans a change. On create it
+// stays unknown and Read fills it in.
+type registryKeepUnsetString struct{}
+
+func (registryKeepUnsetString) Description(context.Context) string {
+	return "An omitted value keeps the value in the state."
+}
+
+func (m registryKeepUnsetString) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (registryKeepUnsetString) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.ConfigValue.IsNull() && !req.State.Raw.IsNull() {
+		resp.PlanValue = req.StateValue
+	}
+}
+
+type registryKeepUnsetInt64 struct{}
+
+func (registryKeepUnsetInt64) Description(context.Context) string {
+	return "An omitted value keeps the value in the state."
+}
+
+func (m registryKeepUnsetInt64) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (registryKeepUnsetInt64) PlanModifyInt64(_ context.Context, req planmodifier.Int64Request, resp *planmodifier.Int64Response) {
+	if req.ConfigValue.IsNull() && !req.State.Raw.IsNull() {
+		resp.PlanValue = req.StateValue
+	}
+}
+
 // registryRead refreshes m from GET /registries/{id}; false when it is gone.
 func registryRead(ctx context.Context, client *APIClient, m *registryResourceModel) (bool, error) {
 	id, _ := strconv.ParseInt(m.ID.ValueString(), 10, 64)
@@ -402,6 +474,11 @@ func registryRead(ctx context.Context, client *APIClient, m *registryResourceMod
 	}
 	if registry.Gitlab != nil {
 		m.InstanceURL = registryOptString(registry.Gitlab.InstanceURL, m.InstanceURL)
+		m.GitlabProjectID = registryOptInt64(registry.Gitlab.ProjectID, m.GitlabProjectID)
+		m.GitlabProjectPath = registryOptString(registry.Gitlab.ProjectPath, m.GitlabProjectPath)
+	} else {
+		m.GitlabProjectID = registryOptInt64(0, m.GitlabProjectID)
+		m.GitlabProjectPath = registryOptString("", m.GitlabProjectPath)
 	}
 	if registry.Ecr != nil {
 		m.AWSRegion = registryOptString(registry.Ecr.Region, m.AWSRegion)
@@ -445,6 +522,8 @@ type registryOrganisation struct {
 
 type registryGitlab struct {
 	InstanceURL string `json:"InstanceURL,omitempty"`
+	ProjectID   int64  `json:"ProjectId,omitempty"`
+	ProjectPath string `json:"ProjectPath,omitempty"`
 }
 
 type registryEcr struct {

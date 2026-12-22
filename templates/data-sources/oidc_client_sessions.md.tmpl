@@ -15,15 +15,7 @@ Lists the sessions of a client of Portainer's built-in OIDC provider (`GET /oidc
 
 ## Example Usage
 
-```hcl
-data "portainer_oidc_client_sessions" "grafana" {
-  client_id = tonumber(portainer_oidc_client.grafana.id)
-}
-
-output "grafana_signed_in_users" {
-  value = distinct(data.portainer_oidc_client_sessions.grafana.sessions[*].username)
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_oidc_client_sessions/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

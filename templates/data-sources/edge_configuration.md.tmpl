@@ -13,14 +13,6 @@ The `portainer_edge_configuration` data source allows you to look up an existing
 
 ### Look up an Edge configuration by name
 
-```hcl
-data "portainer_edge_configuration" "base_config" {
-  name = "base-security-policy"
-}
-
-output "config_id" {
-  value = data.portainer_edge_configuration.base_config.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_edge_configuration/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

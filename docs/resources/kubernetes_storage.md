@@ -70,7 +70,7 @@ Terraform 1.12 and later can also import by resource identity: `endpoint_id` and
 
 ```hcl
 import {
-  to       = portainer_kubernetes_storage.example
+  to = portainer_kubernetes_storage.example
   identity = {
     endpoint_id = 1
     name        = "my-object"

@@ -11,15 +11,7 @@ Reports how much is in a Kubernetes cluster: applications, namespaces, services,
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_resource_counts" "prod" {
-  endpoint_id = portainer_environment.prod.id
-}
-
-output "cluster_size" {
-  value = data.portainer_kubernetes_resource_counts.prod
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_resource_counts/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

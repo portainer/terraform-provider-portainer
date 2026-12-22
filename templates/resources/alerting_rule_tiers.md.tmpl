@@ -13,24 +13,7 @@ Configures the multi-severity tiers of an editable built-in alert rule: the same
 
 ## Example Usage
 
-```hcl
-resource "portainer_alerting_rule_tiers" "cpu_saturation" {
-  rule_id            = 7
-  enabled            = true
-  condition_operator = ">"
-  duration           = 5
-
-  tier {
-    severity  = "critical"
-    threshold = 90
-  }
-
-  tier {
-    severity  = "warning"
-    threshold = 75
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_alerting_rule_tiers/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -52,8 +35,14 @@ Portainer has no endpoint to clear a tier configuration, so destroying the resou
 
 ## Import
 
-```bash
-terraform import portainer_alerting_rule_tiers.cpu_saturation 7
-```
+{{ codefile "bash" "examples/resources/portainer_alerting_rule_tiers/import.sh" }}
 
 The import ID is the alert rule identifier.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the alert rule ID as `id` in an `import` block. The ID string above keeps working.
+
+{{ codefile "hcl" "examples/resources/portainer_alerting_rule_tiers/import-by-identity.tf" }}
+
+There is no list resource: every alert rule has exactly one tier configuration, under the rule's ID; the [`portainer_alerting_rule` list resource](../list-resources/alerting_rule.md) lists the rules. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

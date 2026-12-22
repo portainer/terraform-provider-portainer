@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_clusterrolebinding.example 1:my-clusterrolebinding

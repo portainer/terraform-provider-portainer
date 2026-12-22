@@ -170,6 +170,12 @@ func checkRun(ctx context.Context, client *APIClient, plan *checkResourceModel, 
 		return err
 	}
 	isSwarm := swCode == 200 && strings.Contains(string(swBody), `"ID"`)
+	if isSwarm {
+		// A Compose stack on a Swarm manager runs containers, not services.
+		if compose, err := deployIsComposeStack(ctx, client, endpointID, stackName); err == nil && compose {
+			isSwarm = false
+		}
+	}
 
 	if isSwarm {
 		_, _ = io.WriteString(w, "Docker Swarm detected — using swarm check logic.\n")

@@ -11,17 +11,7 @@ The `portainer_helm_release_history` data source returns the revision history of
 
 ## Example Usage
 
-```hcl
-data "portainer_helm_release_history" "history" {
-  endpoint_id  = 1
-  release_name = "my-release"
-  namespace    = "default"
-}
-
-output "release_revisions" {
-  value = data.portainer_helm_release_history.history.revisions
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_helm_release_history/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

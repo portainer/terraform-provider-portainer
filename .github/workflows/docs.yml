@@ -67,17 +67,27 @@ jobs:
       - name: Registry docs validation
         run: make docs-validate
 
+      # The docs embed their examples from examples/ (codefile/tffile), so
+      # every example in docs/ is a real file that terraform fmt can check.
+      - name: Examples formatting check
+        run: make examples-fmt-check
+
       - name: Markdown Link Validation
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         env:
           # Authenticated GitHub requests, so the many github.com links do not
-          # hit the anonymous rate limit and fail the check at random.
+          # hit the anonymous rate limit and fail the check at random. Links to
+          # this repository's own files on main are checked against the
+          # checkout instead: github.com answers them with sporadic 503s.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: >-
             --no-progress
             --exclude-path portainer_data
             --exclude 'img\.shields\.io'
+            --remap '^https://github\.com/portainer/terraform-provider-portainer/blob/main/(.*)$ file://${{ github.workspace }}/$1'
+            --max-retries 4
+            --retry-wait-time 5
             './**/*.md'
           fail: true
 

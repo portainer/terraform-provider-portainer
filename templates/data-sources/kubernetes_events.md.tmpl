@@ -11,19 +11,7 @@ Reads Kubernetes events, cluster-wide or for one namespace. Events are usually w
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_events" "prod" {
-  environment_id = 1
-  namespace      = "prod"
-}
-
-output "problems" {
-  value = [
-    for e in data.portainer_kubernetes_events.prod.events : "${e.kind}/${e.name}: ${e.reason} - ${e.message}"
-    if e.type == "Warning"
-  ]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_events/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

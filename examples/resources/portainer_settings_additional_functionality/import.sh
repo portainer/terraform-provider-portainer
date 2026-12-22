@@ -1,0 +1,1 @@
+terraform import portainer_settings_additional_functionality.main portainer-settings-additional-functionality

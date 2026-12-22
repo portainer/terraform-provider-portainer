@@ -54,6 +54,16 @@ func int64ListValue(values []int) types.List {
 	return types.ListValueMust(types.Int64Type, elems)
 }
 
+// stringListValue builds a list(string); an empty or nil input gives an
+// empty (not null) list, as SDKv2 stored a computed list.
+func stringListValue(values []string) types.List {
+	elems := make([]attr.Value, 0, len(values))
+	for _, v := range values {
+		elems = append(elems, types.StringValue(v))
+	}
+	return types.ListValueMust(types.StringType, elems)
+}
+
 // int64ListToInts reads a list(number) into ints (nil for null/unknown).
 func int64ListToInts(ctx context.Context, l types.List, diags *diag.Diagnostics) []int {
 	if l.IsNull() || l.IsUnknown() {

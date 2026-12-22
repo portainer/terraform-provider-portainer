@@ -17,28 +17,11 @@ With no `user_id` it describes the account the provider authenticates as, which 
 
 ### Audit an administrator's reach
 
-```hcl
-data "portainer_user_access" "alice" {
-  user_id = 8
-}
-
-output "alice_environments" {
-  value = [
-    for a in data.portainer_user_access.alice.effective_access :
-    "${a.endpoint_name} — ${a.role_name} (via ${a.access_location})"
-  ]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_user_access/data-source.tf" }}
 
 ### Check which account Terraform is using
 
-```hcl
-data "portainer_user_access" "me" {}
-
-output "terraform_runs_as" {
-  value = data.portainer_user_access.me.username
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_user_access/data-source-check-which-account-terraform-is-using.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

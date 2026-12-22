@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -142,7 +141,7 @@ func (d *endpointMTLSCertificateDataSource) Read(ctx context.Context, req dataso
 	m.ID = types.StringValue(fmt.Sprintf("%s%d", d.idPrefix, endpointID))
 	m.Configured = types.BoolValue(configured)
 	m.CommonName = types.StringValue(cert.Subject.CommonName)
-	m.Organization = endpointA2StringList(cert.Subject.Organization)
+	m.Organization = stringListValue(cert.Subject.Organization)
 	m.IssuerCommonName = types.StringValue(cert.Issuer.CommonName)
 	m.SerialNumber = types.StringValue(cert.SerialNumber)
 	m.SHA256Fingerprint = types.StringValue(cert.SHA256Fingerprint)
@@ -151,21 +150,11 @@ func (d *endpointMTLSCertificateDataSource) Read(ctx context.Context, req dataso
 	m.ValidNotBefore = types.StringValue(cert.ValidNotBefore)
 	m.ValidNotAfter = types.StringValue(cert.ValidNotAfter)
 	m.Version = types.Int64Value(int64(cert.Version))
-	m.SubjectAltDNSNames = endpointA2StringList(cert.SubjectAltDNSNames)
-	m.SubjectAltIPAddresses = endpointA2StringList(cert.SubjectAltIPAddresses)
-	m.KeyUsages = endpointA2StringList(cert.KeyUsages)
-	m.ExtendedKeyUsages = endpointA2StringList(cert.ExtendedKeyUsages)
+	m.SubjectAltDNSNames = stringListValue(cert.SubjectAltDNSNames)
+	m.SubjectAltIPAddresses = stringListValue(cert.SubjectAltIPAddresses)
+	m.KeyUsages = stringListValue(cert.KeyUsages)
+	m.ExtendedKeyUsages = stringListValue(cert.ExtendedKeyUsages)
 	m.PublicKeyAlgorithm = types.StringValue(cert.PublicKey.Algorithm)
 	m.PublicKeySize = types.Int64Value(int64(cert.PublicKey.Size))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
-}
-
-// endpointA2StringList builds a list(string); nil gives an empty list, as
-// SDKv2 stored it.
-func endpointA2StringList(values []string) types.List {
-	elems := make([]attr.Value, 0, len(values))
-	for _, v := range values {
-		elems = append(elems, types.StringValue(v))
-	}
-	return types.ListValueMust(types.StringType, elems)
 }

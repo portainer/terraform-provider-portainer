@@ -87,3 +87,18 @@ terraform import portainer_alerting_rule_tiers.cpu_saturation 7
 ```
 
 The import ID is the alert rule identifier.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the alert rule ID as `id` in an `import` block. The ID string above keeps working.
+
+```hcl
+import {
+  to = portainer_alerting_rule_tiers.example
+  identity = {
+    id = "7"
+  }
+}
+```
+
+There is no list resource: every alert rule has exactly one tier configuration, under the rule's ID; the [`portainer_alerting_rule` list resource](../list-resources/alerting_rule.md) lists the rules. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

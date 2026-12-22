@@ -13,15 +13,7 @@ Lists the recommendations Portainer has for the instance, with its own roll-up o
 
 ## Example Usage
 
-```hcl
-data "portainer_recommendations" "high" {
-  severity = "high"
-}
-
-output "high_severity_recommendations" {
-  value = [for r in data.portainer_recommendations.high.recommendations : r.title]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_recommendations/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

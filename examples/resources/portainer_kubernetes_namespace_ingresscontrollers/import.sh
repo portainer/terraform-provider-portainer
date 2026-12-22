@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_namespace_ingresscontrollers.example 4:default

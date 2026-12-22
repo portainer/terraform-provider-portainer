@@ -1,6 +1,0 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: "Invalid_Name_With_Underscores"
-data:
-  LOG_LEVEL: info

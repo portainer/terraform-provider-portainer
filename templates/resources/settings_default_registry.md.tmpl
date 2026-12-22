@@ -13,11 +13,7 @@ Controls whether Portainer offers the built-in anonymous Docker Hub registry whe
 
 ## Example Usage
 
-```hcl
-resource "portainer_settings_default_registry" "main" {
-  hide = true
-}
-```
+{{ codefile "hcl" "examples/settings_default_registry/resource.tf" }}
 
 ## Arguments Reference
 
@@ -29,6 +25,4 @@ Portainer has no endpoint to clear the setting, so destroying the resource stops
 
 ## Import
 
-```bash
-terraform import portainer_settings_default_registry.main portainer-settings-default-registry
-```
+{{ codefile "bash" "examples/resources/portainer_settings_default_registry/import.sh" }}

@@ -13,25 +13,11 @@ Manages the list of URLs Portainer is allowed to make outbound proxy requests to
 
 ## Example Usage
 
-```hcl
-resource "portainer_ssrf_allowlist" "main" {
-  mode = "enforce"
-
-  entries = [
-    "https://hooks.example.com",
-    "https://registry.example.com",
-  ]
-}
-```
+{{ codefile "hcl" "examples/ssrf_allowlist/resource.tf" }}
 
 Rolling it out in audit mode first:
 
-```hcl
-resource "portainer_ssrf_allowlist" "main" {
-  mode    = "audit"
-  entries = ["https://hooks.example.com"]
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_ssrf_allowlist/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -55,6 +41,4 @@ Portainer has no endpoint to remove the allow list. Destroying the resource stop
 
 ## Import
 
-```bash
-terraform import portainer_ssrf_allowlist.main portainer-ssrf-allowlist
-```
+{{ codefile "bash" "examples/resources/portainer_ssrf_allowlist/import.sh" }}

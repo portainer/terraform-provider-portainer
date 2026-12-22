@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -20,11 +21,16 @@ var (
 	_ resource.Resource                = (*helmUserRepositoryResource)(nil)
 	_ resource.ResourceWithConfigure   = (*helmUserRepositoryResource)(nil)
 	_ resource.ResourceWithImportState = (*helmUserRepositoryResource)(nil)
+	_ resource.ResourceWithIdentity    = (*helmUserRepositoryResource)(nil)
 )
 
 func newHelmUserRepositoryResource() resource.Resource { return &helmUserRepositoryResource{} }
 
 type helmUserRepositoryResource struct{ client *APIClient }
+
+func (r *helmUserRepositoryResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = helmUserRepositoryIdentity.schema()
+}
 
 type helmUserRepositoryResourceModel struct {
 	ID     types.String `tfsdk:"id"`
@@ -64,6 +70,7 @@ func (r *helmUserRepositoryResource) Configure(_ context.Context, req resource.C
 }
 
 func (r *helmUserRepositoryResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { helmUserRepositoryIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan helmUserRepositoryResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -90,6 +97,7 @@ func (r *helmUserRepositoryResource) Create(ctx context.Context, req resource.Cr
 }
 
 func (r *helmUserRepositoryResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	helmUserRepositoryIdentity.setFromState(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var state helmUserRepositoryResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -139,8 +147,22 @@ func (r *helmUserRepositoryResource) Delete(ctx context.Context, req resource.De
 	}
 }
 
-// ImportState takes the repository ID alone, as the SDKv2 importer did; the
+// ImportState takes "<user_id>:<id>" or the identity { user_id, id }. The
+// repository ID alone, as the SDKv2 importer took it, is still accepted; the
 // user_id is then unknown to Read (zero), exactly as before.
 func (r *helmUserRepositoryResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	helmUserRepositoryIdentity.importState(ctx, req, resp, func(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+		userID, id, ok := strings.Cut(req.ID, ":")
+		if !ok {
+			resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+			return
+		}
+		n, err := strconv.ParseInt(userID, 10, 64)
+		if err != nil || id == "" {
+			resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("invalid import ID %q: expected <user_id>:<id> or <id>", req.ID))
+			return
+		}
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("user_id"), n)...)
+	})
 }

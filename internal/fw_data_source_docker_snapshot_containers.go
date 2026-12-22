@@ -10,11 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var newDockerSnapshotContainersDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_docker_snapshot_containers",
-	schema:     dsDockerSnapshotContainersSchema,
-	read:       dsDockerSnapshotContainersRead,
-})
+var newDockerSnapshotContainersDataSource = newModelDataSource("docker_snapshot_containers", dsDockerSnapshotContainersSchema, dsDockerSnapshotContainersRead)
 
 func dsDockerSnapshotContainersSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -27,12 +23,40 @@ func dsDockerSnapshotContainersSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsDockerSnapshotContainersRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	endpointID := dkInt(d, "endpoint_id")
+type dsDockerSnapshotContainersModel struct {
+	ID          types.String                     `tfsdk:"id"`
+	Containers  []dsDockerSnapshotContainerEntry `tfsdk:"containers"`
+	EdgeStackID types.Int64                      `tfsdk:"edge_stack_id"`
+	EndpointID  types.Int64                      `tfsdk:"endpoint_id"`
+}
+
+// dsDockerSnapshotContainerEntry is one entry of containers.
+type dsDockerSnapshotContainerEntry struct {
+	Command string                      `tfsdk:"command"`
+	Created int64                       `tfsdk:"created"`
+	ID      string                      `tfsdk:"id"`
+	Image   string                      `tfsdk:"image"`
+	ImageID string                      `tfsdk:"image_id"`
+	Labels  map[string]string           `tfsdk:"labels"`
+	Names   []string                    `tfsdk:"names"`
+	Ports   []dsDockerSnapshotPortEntry `tfsdk:"ports"`
+	State   string                      `tfsdk:"state"`
+	Status  string                      `tfsdk:"status"`
+}
+
+type dsDockerSnapshotPortEntry struct {
+	IP          string `tfsdk:"ip"`
+	PrivatePort int    `tfsdk:"private_port"`
+	PublicPort  int    `tfsdk:"public_port"`
+	Type        string `tfsdk:"type"`
+}
+
+func dsDockerSnapshotContainersRead(ctx context.Context, client *APIClient, m *dsDockerSnapshotContainersModel) error {
+	endpointID := m.EndpointID.ValueInt64()
 
 	listURL := fmt.Sprintf("%s/docker/%d/snapshot/containers", client.Endpoint, endpointID)
-	if v, ok := d.GetOk("edge_stack_id"); ok && v.(int) != 0 {
-		listURL += fmt.Sprintf("?edgeStackId=%d", v.(int))
+	if v := m.EdgeStackID.ValueInt64(); v != 0 {
+		listURL += fmt.Sprintf("?edgeStackId=%d", v)
 	}
 
 	body, err := apiGETRaw(ctx, client, listURL)
@@ -52,15 +76,13 @@ func dsDockerSnapshotContainersRead(ctx context.Context, d *dkBag, client *APICl
 		containers = []dockerSnapshotContainer{single}
 	}
 
-	entries := make([]interface{}, 0, len(containers))
+	entries := make([]dsDockerSnapshotContainerEntry, 0, len(containers))
 	for _, container := range containers {
-		entries = append(entries, container.fields())
+		entries = append(entries, container.toEntry())
 	}
 
-	if err := d.SetFields(map[string]interface{}{"containers": entries}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-docker-snapshot-containers-%d", endpointID))
+	m.Containers = entries
+	m.ID = idValue(fmt.Sprintf("portainer-docker-snapshot-containers-%d", endpointID))
 	return nil
 }
 
@@ -85,17 +107,19 @@ type dockerSnapshotContainer struct {
 	} `json:"Ports"`
 }
 
-func (c dockerSnapshotContainer) fields() map[string]interface{} {
-	ports := make([]interface{}, 0, len(c.Ports))
+// toEntry is the container as an entry of containers: lists and maps the
+// snapshot leaves out are stored empty, never null.
+func (c dockerSnapshotContainer) toEntry() dsDockerSnapshotContainerEntry {
+	ports := make([]dsDockerSnapshotPortEntry, 0, len(c.Ports))
 	for _, port := range c.Ports {
-		ports = append(ports, map[string]interface{}{
-			"ip": port.IP, "private_port": port.PrivatePort,
-			"public_port": port.PublicPort, "type": port.Type,
+		ports = append(ports, dsDockerSnapshotPortEntry{
+			IP: port.IP, PrivatePort: port.PrivatePort,
+			PublicPort: port.PublicPort, Type: port.Type,
 		})
 	}
-	return map[string]interface{}{
-		"id": c.ID, "names": c.Names, "image": c.Image, "image_id": c.ImageID,
-		"command": c.Command, "created": int(c.Created), "state": c.State,
-		"status": c.Status, "labels": c.Labels, "ports": ports,
+	return dsDockerSnapshotContainerEntry{
+		ID: c.ID, Names: k8sDSList(c.Names), Image: c.Image, ImageID: c.ImageID,
+		Command: c.Command, Created: c.Created, State: c.State,
+		Status: c.Status, Labels: k8sDSStringMapOf(c.Labels), Ports: ports,
 	}
 }

@@ -1,0 +1,46 @@
+---
+page_title: "{{ .Name }} {{ .Type }} - {{ .RenderedProviderName }}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{ .Name }} ({{ .Type }})
+
+The `portainer_alerting_rule` list resource lists the Portainer alert rules (the predefined ones included) for `terraform query`, so existing objects can be found and imported into the [`portainer_alerting_rule`](../resources/alerting_rule.md) resource. Each result carries the resource identity (`id`) and, with `include_resource = true`, the full resource as an import would read it.
+
+> **Requirements:** Terraform 1.14 or later (`terraform query`, `*.tfquery.hcl` files). Importing the results by identity needs Terraform 1.12 or later. OpenTofu does not support list resources.
+
+## Example Usage
+
+### List everything (`main.tfquery.hcl`)
+
+{{ codefile "hcl" "examples/list-resources/portainer_alerting_rule/list-resource.tfquery.hcl" }}
+
+### Filter and include the full resource
+
+{{ codefile "hcl" "examples/list-resources/portainer_alerting_rule/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
+
+```shell
+terraform query
+# Write resource and import blocks for every result:
+terraform query -generate-config-out=generated.tf
+```
+
+## Arguments Reference
+
+Arguments of the `config` block; all are optional and combine. Without any, every object is listed. The `list` block itself takes Terraform's `provider`, `include_resource` (default `false`) and `limit` (default `100`).
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Attributes Reference
+
+Each result has the rule name as its display name and the identity:
+
+| Identity attribute | Description |
+|--------------------|-------------|
+| `id` | Numeric Portainer ID, the resource's `id` and import ID. |
+
+With `include_resource = true` a result also holds every attribute of the [`portainer_alerting_rule`](../resources/alerting_rule.md) resource, read the way an import reads it.
+
+A listed rule imports with `created = false`, like any imported rule: destroying the resource leaves the rule in Portainer. Business Edition only: on Community Edition (or a server too old for the endpoint) the query fails with an error naming what the feature requires.

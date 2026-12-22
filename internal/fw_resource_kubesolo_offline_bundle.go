@@ -31,6 +31,7 @@ var (
 	_ resource.Resource                = (*kubeSoloOfflineBundleResource)(nil)
 	_ resource.ResourceWithConfigure   = (*kubeSoloOfflineBundleResource)(nil)
 	_ resource.ResourceWithImportState = (*kubeSoloOfflineBundleResource)(nil)
+	_ resource.ResourceWithIdentity    = (*kubeSoloOfflineBundleResource)(nil)
 	_ resource.ResourceWithModifyPlan  = (*kubeSoloOfflineBundleResource)(nil)
 )
 
@@ -39,7 +40,10 @@ func newKubeSoloOfflineBundleResource() resource.Resource { return &kubeSoloOffl
 // kubeSoloOfflineBundleResource uploads a KubeSolo offline tarball. PUT
 // /kubesolo/offline-bundles/{name} stores the tarball or replaces the one
 // stored under that name, so create and update run the same upload.
-type kubeSoloOfflineBundleResource struct{ client *APIClient }
+type kubeSoloOfflineBundleResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type kubeSoloOfflineBundleModel struct {
 	ID         types.String `tfsdk:"id"`
@@ -183,6 +187,7 @@ func (r *kubeSoloOfflineBundleResource) upload(ctx context.Context, m *kubeSoloO
 }
 
 func (r *kubeSoloOfflineBundleResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan kubeSoloOfflineBundleModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -195,6 +200,7 @@ func (r *kubeSoloOfflineBundleResource) Create(ctx context.Context, req resource
 }
 
 func (r *kubeSoloOfflineBundleResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan kubeSoloOfflineBundleModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -204,6 +210,7 @@ func (r *kubeSoloOfflineBundleResource) Update(ctx context.Context, req resource
 }
 
 func (r *kubeSoloOfflineBundleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var state kubeSoloOfflineBundleModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -245,5 +252,5 @@ func (r *kubeSoloOfflineBundleResource) Delete(ctx context.Context, req resource
 }
 
 func (r *kubeSoloOfflineBundleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 }

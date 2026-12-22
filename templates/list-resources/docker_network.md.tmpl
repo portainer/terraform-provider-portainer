@@ -15,29 +15,11 @@ The `portainer_docker_network` list resource lists the Docker networks of a Port
 
 ### List everything in one environment (`main.tfquery.hcl`)
 
-```hcl
-list "portainer_docker_network" "all" {
-  provider = portainer
-
-  config {
-    endpoint_id = 1
-  }
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_docker_network/list-resource.tfquery.hcl" }}
 
 ### Filter and include the full resource
 
-```hcl
-list "portainer_docker_network" "selected" {
-  provider         = portainer
-  include_resource = true
-
-  config {
-    endpoint_id = 1
-    name        = "backend"
-  }
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_docker_network/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
 
 ```shell
 terraform query

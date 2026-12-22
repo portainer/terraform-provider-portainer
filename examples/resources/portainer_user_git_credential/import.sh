@@ -1,0 +1,1 @@
+terraform import portainer_user_git_credential.example 1:123

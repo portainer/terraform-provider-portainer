@@ -46,6 +46,18 @@ resource "portainer_shared_git_credential" "github_org" {
 }
 ```
 
+### For a specific Git provider
+```hcl
+resource "portainer_shared_git_credential" "gitlab" {
+  name               = "gitlab-org"
+  username           = "git-user"
+  password           = "glpat-xxxxxxxxxxxxxxxxxxxx"
+  authorization_type = 1
+  url_pattern        = "gitlab.com/my-org/*"
+  git_provider       = 2 # GitLab
+}
+```
+
 ## Lifecycle & Behavior
 Shared git credentials are created via the `/cloud/gitcredentials` API.
 
@@ -75,6 +87,7 @@ terraform apply
 ### Optional
 
 - `authorization_type` (Number) Authorization type: 0 = Basic, 1 = Token
+- `git_provider` (Number) Git hosting provider the credential is for: 0 = custom, 1 = GitHub, 2 = GitLab, 3 = Bitbucket Cloud, 4 = Bitbucket Data Center, 5 = Azure DevOps, 6 = Gitea/Forgejo. Business Edition 2.45 or later. Left out, it is not sent and not read back.
 - `url_pattern` (String) Repository URL pattern the credential is offered for (e.g. `github.com/portainer/*`). Business Edition 2.45 or later, and required by Business Edition 3.1 and later. Left out, it is not sent and Portainer keeps its current value.
 
 ### Read-Only
@@ -86,6 +99,9 @@ terraform apply
 
 - `authorization_type`: Authorization type: `0` = Basic (default), `1` = Token.
 - `url_pattern`: Business Edition 2.45 or later; required by Business Edition 3.1 and later.
+- `git_provider`: Business Edition 2.45 or later: `0` = custom, `1` = GitHub, `2` = GitLab, `3` = Bitbucket Cloud,
+  `4` = Bitbucket Data Center, `5` = Azure DevOps, `6` = Gitea/Forgejo. Sent and read back only while configured,
+  so a credential managed without it plans no change. An apply on a server that does not store it fails with the requirement.
 
 ## Import
 
@@ -97,3 +113,18 @@ terraform import portainer_shared_git_credential.example 123
 
 The import reads `url_pattern` when the credential has one; `password` is not returned by Portainer and has to
 be set in the configuration.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the credential ID as `id` in an `import` block. The ID string above keeps working.
+
+```hcl
+import {
+  to = portainer_shared_git_credential.example
+  identity = {
+    id = "123"
+  }
+}
+```
+
+`terraform query` (Terraform 1.14+) with the [`portainer_shared_git_credential` list resource](../list-resources/shared_git_credential.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

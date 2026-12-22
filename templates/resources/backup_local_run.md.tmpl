@@ -15,13 +15,7 @@ Runs a local backup once, outside the schedule.
 
 ## Example Usage
 
-```hcl
-resource "portainer_backup_local_run" "before_upgrade" {
-  triggers = {
-    version = var.portainer_version
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_backup_local_run/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

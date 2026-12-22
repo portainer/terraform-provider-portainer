@@ -1,0 +1,1 @@
+terraform import portainer_custom_template.example 42

@@ -1,0 +1,1 @@
+terraform import portainer_edge_configurations.example 42

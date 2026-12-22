@@ -15,46 +15,7 @@ Portainer always has a rule for a cluster - its own UI creates a default one the
 
 ## Example Usage
 
-```hcl
-resource "portainer_kubernetes_pod_security_rule" "baseline" {
-  endpoint_id = portainer_environment.prod.id
-  enabled     = true
-
-  privileged_containers      = true
-  allow_privilege_escalation = true
-  host_namespaces            = true
-  read_only_root_filesystem  = true
-
-  capabilities {
-    allowed       = ["NET_BIND_SERVICE"]
-    required_drop = ["ALL"]
-  }
-
-  host_ports {
-    host_network = false
-    min          = 30000
-    max          = 32767
-  }
-
-  host_filesystem {
-    allowed_path {
-      path_prefix = "/var/log"
-      readonly    = true
-    }
-  }
-
-  users {
-    run_as_user {
-      type = "MustRunAs"
-
-      id_range {
-        min = 1000
-        max = 2000
-      }
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_pod_security_rule/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -91,8 +52,14 @@ Every block takes an `enabled` flag of its own, defaulting to `true`, so declari
 
 ## Import
 
-```bash
-terraform import portainer_kubernetes_pod_security_rule.baseline 5
-```
+{{ codefile "bash" "examples/resources/portainer_kubernetes_pod_security_rule/import.sh" }}
 
 The import ID is the environment identifier.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `endpoint_id`, the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_pod_security_rule/import-by-identity.tf" }}
+
+There is no list resource: every environment has exactly one of these settings. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

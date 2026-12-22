@@ -107,6 +107,34 @@ func TestCheckResource_Swarm(t *testing.T) {
 	}
 }
 
+// TestCheckResource_ComposeStackOnSwarm: a Compose stack (type 2) on a Swarm
+// manager is checked by its containers, not by Swarm tasks.
+func TestCheckResource_ComposeStackOnSwarm(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	mock.On("GET", "/endpoints/1/docker/swarm", RespondJSON(http.StatusOK, map[string]interface{}{"ID": "swarm-cluster-id"}))
+	mock.On("GET", "/endpoints/1/docker/containers/json", RespondJSON(http.StatusOK, []map[string]interface{}{
+		{"Names": []interface{}{"/mystack-web-1"}, "State": "running", "Image": "nginx:1.25"},
+	}))
+	mock.On("GET", "/stacks", RespondJSON(http.StatusOK, []map[string]interface{}{{"Id": 3, "Name": "mystack", "Type": 2, "EndpointId": 1}}))
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{{
+			Config: mockProviderConfig(mock) + checkConfigNoWait,
+			Check: resource.TestCheckResourceAttrWith("portainer_check.c", "output", func(v string) error {
+				if !strings.Contains(v, "Docker Standalone detected") {
+					return fmt.Errorf("a Compose stack on Swarm must be checked by its containers: %q", v)
+				}
+				return nil
+			}),
+		}},
+	})
+	if mock.FindRequest("GET", "/endpoints/1/docker/tasks") != nil {
+		t.Errorf("Swarm tasks were queried for a Compose stack")
+	}
+}
+
 // TestCheckResource_UpgradeFromV300: a check applied by v3.0.0, with and
 // without the optional arguments, plans no change with this build.
 func TestCheckResource_UpgradeFromV300(t *testing.T) {

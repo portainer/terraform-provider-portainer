@@ -32,6 +32,7 @@ type helmGitDryRunDataSourceModel struct {
 	RepositoryPassword        types.String `tfsdk:"repository_password"`
 	RepositoryGitCredentialID types.Int64  `tfsdk:"repository_git_credential_id"`
 	TLSSkipVerify             types.Bool   `tfsdk:"tls_skip_verify"`
+	SourceID                  types.Int64  `tfsdk:"source_id"`
 	Manifest                  types.String `tfsdk:"manifest"`
 	ReleaseVersion            types.Int64  `tfsdk:"release_version"`
 }
@@ -101,6 +102,11 @@ func (d *helmGitDryRunDataSource) Schema(_ context.Context, _ datasource.SchemaR
 				Computed:    true,
 				Description: "Skip TLS verification when cloning the repository",
 			},
+			"source_id": schema.Int64Attribute{
+				Optional: true,
+				Description: "Identifier of a stored GitOps source (`portainer_gitops_source`) whose URL and credentials Portainer uses; " +
+					"`repository_url`, the repository credentials and `tls_skip_verify` are then ignored. Business Edition 2.45 or later.",
+			},
 			"manifest": schema.StringAttribute{
 				Computed:    true,
 				Description: "Rendered manifest from the dry run",
@@ -169,6 +175,9 @@ func (d *helmGitDryRunDataSource) Read(ctx context.Context, req datasource.ReadR
 	}
 	if m.TLSSkipVerify.ValueBool() {
 		payload["tlsSkipVerify"] = true
+	}
+	if v := m.SourceID.ValueInt64(); v != 0 {
+		payload["sourceId"] = int(v)
 	}
 
 	var result struct {

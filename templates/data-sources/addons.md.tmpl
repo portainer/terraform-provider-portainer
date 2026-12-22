@@ -13,13 +13,7 @@ Lists the addons the connected Portainer offers, and reports the environment add
 
 ## Example Usage
 
-```hcl
-data "portainer_addons" "all" {}
-
-output "upgradable" {
-  value = [for a in data.portainer_addons.all.addons : a.id if a.upgrade_available]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_addons/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

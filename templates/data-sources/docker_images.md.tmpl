@@ -11,16 +11,7 @@ Lists the images stored in a Docker environment, optionally marking which ones a
 
 ## Example Usage
 
-```hcl
-data "portainer_docker_images" "prod" {
-  environment_id = 1
-  with_usage     = true
-}
-
-output "reclaimable_bytes" {
-  value = sum([for i in data.portainer_docker_images.prod.images : i.size if !i.used])
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_docker_images/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

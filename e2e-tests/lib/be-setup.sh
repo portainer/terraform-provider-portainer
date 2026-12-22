@@ -1,8 +1,9 @@
 #!/bin/bash
-# Starts a fresh Portainer Business Edition for the BE e2e tests: initializes
-# the admin with the setup token from the log, creates an API key and a local
-# Docker environment. The license is added afterwards by the be_license test,
-# through portainer_licenses.
+# Starts a fresh Portainer Business Edition for the BE acceptance tests:
+# initializes the admin with the setup token from the log, creates an API key
+# and a local Docker environment. The license is added afterwards:
+# TestAccLicenses_writeOnly adds and removes it through portainer_licenses,
+# then be-e2e-test.yml adds it for the other tests.
 #
 # Prints the variables the tests need; in GitHub Actions they also go to
 # $GITHUB_ENV. Locally: eval "$(bash e2e-tests/lib/be-setup.sh)"
@@ -11,7 +12,7 @@ set -euo pipefail
 
 CONTAINER="${BE_CONTAINER:-e2e-portainer-ee}"
 PORT="${BE_PORT:-9443}"
-VERSION="${PORTAINER_VERSION:-2.45.4}"
+VERSION="${PORTAINER_VERSION:-2.45.6}"
 URL="https://localhost:${PORT}"
 PASSWORD="e2e-Business-Admin-123"
 
@@ -63,10 +64,10 @@ ENDPOINT_ID="$(curl -sk --fail-with-body -X POST "${URL}/api/endpoints" -H "X-AP
 
 vars=(
   "PORTAINER_URL=${URL}"
+  "PORTAINER_ENDPOINT=${URL}"
   "PORTAINER_API_KEY=${API_KEY}"
-  "TF_VAR_portainer_url=${URL}"
-  "TF_VAR_portainer_api_key=${API_KEY}"
-  "TF_VAR_endpoint_id=${ENDPOINT_ID}"
+  "PORTAINER_ACC_ADMIN_PASSWORD=${PASSWORD}"
+  "PORTAINER_ACC_DOCKER_ENV_ID=${ENDPOINT_ID}"
 )
 for v in "${vars[@]}"; do
   echo "export ${v}"

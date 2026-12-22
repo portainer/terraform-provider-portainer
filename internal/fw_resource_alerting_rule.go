@@ -27,6 +27,7 @@ var (
 	_ resource.Resource                = (*alertingRuleResource)(nil)
 	_ resource.ResourceWithConfigure   = (*alertingRuleResource)(nil)
 	_ resource.ResourceWithImportState = (*alertingRuleResource)(nil)
+	_ resource.ResourceWithIdentity    = (*alertingRuleResource)(nil)
 )
 
 // AlertingRule represents a Portainer alerting rule (portaineree.AlertingRule).
@@ -69,7 +70,10 @@ type AlertingRule struct {
 
 func newAlertingRuleResource() resource.Resource { return &alertingRuleResource{} }
 
-type alertingRuleResource struct{ client *APIClient }
+type alertingRuleResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type alertingRuleModel struct {
 	ID                        types.String  `tfsdk:"id"`
@@ -226,6 +230,7 @@ func (r *alertingRuleResource) Configure(_ context.Context, req resource.Configu
 }
 
 func (r *alertingRuleResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan, config alertingRuleModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
@@ -374,6 +379,7 @@ func (m *alertingRuleModel) applyAlertingRule(rule AlertingRule) {
 }
 
 func (r *alertingRuleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var state alertingRuleModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -392,6 +398,7 @@ func (r *alertingRuleResource) Read(ctx context.Context, req resource.ReadReques
 }
 
 func (r *alertingRuleResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan, state, config alertingRuleModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -471,7 +478,7 @@ func (r *alertingRuleResource) Delete(ctx context.Context, req resource.DeleteRe
 }
 
 func (r *alertingRuleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 }
 
 // alertingRulePayload returns enabled plus the attributes the configuration

@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_namespace.example 1:my-namespace

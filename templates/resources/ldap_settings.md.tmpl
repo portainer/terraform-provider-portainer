@@ -11,34 +11,19 @@ The `portainer_ldap_settings` resource manages the LDAP authentication configura
 
 ## Example Usage
 
-```hcl
-resource "portainer_ldap_settings" "ldap" {
-  url       = "ldap://ldap.example.com:389"
-  reader_dn = "cn=readonly,dc=example,dc=com"
-  password  = "ldap-readonly-password"
-
-  search_settings {
-    base_dn             = "dc=example,dc=com"
-    filter              = "(objectClass=person)"
-    user_name_attribute = "uid"
-  }
-
-  group_search_settings {
-    group_base_dn   = "ou=groups,dc=example,dc=com"
-    group_filter    = "(objectClass=groupOfNames)"
-    group_attribute = "member"
-  }
-
-  tls_config {
-    tls             = true
-    tls_skip_verify = false
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_ldap_settings/resource.tf" }}
 - [Example on GitHub](https://github.com/portainer/terraform-provider-portainer/tree/main/examples/ldap_settings)
 
 ## Lifecycle & Behavior
 This resource updates the Portainer global settings to configure LDAP authentication. Deleting this resource only removes it from Terraform state; it does not revert LDAP settings.
+
+### Kerberos
+
+Business Edition only: the `kerberos` block sets the Kerberos (GSSAPI) authentication of the LDAP settings (`LDAPSettings.Kerberos`). It is sent only when the block is set, and a Community Edition server is refused before anything is sent. `realm`, `service`, `username` and `configuration` are read back, so drift shows; the password is never read back. Use `kerberos_password_wo` with `kerberos_password_wo_version` to keep the password out of state (Terraform 1.11 or later).
+
+{{ codefile "hcl" "examples/resources/portainer_ldap_settings/resource-kerberos.tf" }}
+
+Portainer replaces the whole LDAP configuration on every update, so Kerberos settings made outside Terraform are cleared once this resource applies without the block.
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -46,6 +31,4 @@ This resource updates the Portainer global settings to configure LDAP authentica
 
 The LDAP settings are a singleton resource; import using the fixed ID `portainer-ldap-settings`:
 
-```shell
-terraform import portainer_ldap_settings.example portainer-ldap-settings
-```
+{{ codefile "shell" "examples/resources/portainer_ldap_settings/import.sh" }}

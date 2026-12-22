@@ -15,15 +15,7 @@ Refreshes a user's team memberships from the configured LDAP/AD or OAuth provide
 
 ## Example Usage
 
-```hcl
-resource "portainer_user_memberships_sync" "example" {
-  user_id = portainer_user.alice.id
-
-  triggers = {
-    run_at = timestamp()
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_user_memberships_sync/resource.tf" }}
 
 ## Arguments Reference
 

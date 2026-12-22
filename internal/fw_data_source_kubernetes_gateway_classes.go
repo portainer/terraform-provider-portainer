@@ -24,11 +24,25 @@ func newKubernetesGatewayClassesDataSource() datasource.DataSource {
 				k8sDSField{"annotations", k8sDSStringMap, "Annotations set on the gateway class."},
 			),
 		},
-	}, nil, kubernetesGatewayClassesRead)
+	}, kubernetesGatewayClassesRead)
 }
 
-func kubernetesGatewayClassesRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
+type kubernetesGatewayClassesDSModel struct {
+	ID             types.String                    `tfsdk:"id"`
+	EnvironmentID  types.Int64                     `tfsdk:"environment_id"`
+	GatewayClasses []kubernetesGatewayClassDSModel `tfsdk:"gateway_classes"`
+}
+
+type kubernetesGatewayClassDSModel struct {
+	Name           string            `tfsdk:"name"`
+	ControllerName string            `tfsdk:"controller_name"`
+	UID            string            `tfsdk:"uid"`
+	Labels         map[string]string `tfsdk:"labels"`
+	Annotations    map[string]string `tfsdk:"annotations"`
+}
+
+func kubernetesGatewayClassesRead(ctx context.Context, client *APIClient, m *kubernetesGatewayClassesDSModel) error {
+	envID := int(m.EnvironmentID.ValueInt64())
 
 	// K8sGatewayClass is serialized with PascalCase json tags, like the other
 	// Portainer-native Kubernetes models.
@@ -46,21 +60,18 @@ func kubernetesGatewayClassesRead(ctx context.Context, client *APIClient, d *k8s
 		return fmt.Errorf("failed to list Kubernetes gateway classes: %w", err)
 	}
 
-	classes := make([]map[string]interface{}, len(result))
+	classes := make([]kubernetesGatewayClassDSModel, len(result))
 	for i, c := range result {
-		classes[i] = map[string]interface{}{
-			"name":            c.Name,
-			"controller_name": c.ControllerName,
-			"uid":             c.UID,
-			"labels":          stringMap(c.Labels),
-			"annotations":     stringMap(c.Annotations),
+		classes[i] = kubernetesGatewayClassDSModel{
+			Name:           c.Name,
+			ControllerName: c.ControllerName,
+			UID:            c.UID,
+			Labels:         k8sDSStringMapOf(c.Labels),
+			Annotations:    k8sDSStringMapOf(c.Annotations),
 		}
 	}
 
-	if err := d.Set("gateway_classes", classes); err != nil {
-		return err
-	}
-
-	d.SetID(strconv.Itoa(envID) + "/gatewayclasses")
+	m.GatewayClasses = classes
+	m.ID = types.StringValue(strconv.Itoa(envID) + "/gatewayclasses")
 	return nil
 }

@@ -1,0 +1,46 @@
+---
+page_title: "{{ .Name }} {{ .Type }} - {{ .RenderedProviderName }}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{ .Name }} ({{ .Type }})
+
+The `portainer_kubernetes_gateway_http_route` list resource lists the Gateway API HTTPRoutes of a Portainer Kubernetes environment (Business Edition 3.0+) for `terraform query`, so existing objects can be found and imported into the [`portainer_kubernetes_gateway_http_route`](../resources/kubernetes_gateway_http_route.md) resource. Each result carries the resource identity (`environment_id`, `namespace`, `name`) and, with `include_resource = true`, the full resource.
+
+> **Requirements:** Terraform 1.14 or later (`terraform query`, `*.tfquery.hcl` files). Importing the results by identity needs Terraform 1.12 or later. OpenTofu does not support list resources.
+
+## Example Usage
+
+### List everything in one environment (`main.tfquery.hcl`)
+
+{{ codefile "hcl" "examples/list-resources/portainer_kubernetes_gateway_http_route/list-resource.tfquery.hcl" }}
+
+### Filter and include the full resource
+
+{{ codefile "hcl" "examples/list-resources/portainer_kubernetes_gateway_http_route/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
+
+```shell
+terraform query
+# Write resource and import blocks for every result:
+terraform query -generate-config-out=generated.tf
+```
+
+## Arguments Reference
+
+Arguments of the `config` block. `environment_id` is required (Kubernetes objects belong to one environment); `namespace` narrows the list to one namespace, every namespace is listed without it. Portainer lists HTTPRoutes per namespace, so without `namespace` the list makes one request per namespace of the environment. The `list` block itself takes Terraform's `provider`, `include_resource` (default `false`) and `limit` (default `100`).
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Attributes Reference
+
+Each result has `<namespace>/<name>` as its display name and the identity:
+
+| Identity attribute | Description |
+|--------------------|-------------|
+| `environment_id` | Numeric ID of the Portainer Kubernetes environment. |
+| `namespace` | Namespace of the HTTPRoute. |
+| `name` | Name of the HTTPRoute. |
+
+With `include_resource = true` a result also holds every attribute of the [`portainer_kubernetes_gateway_http_route`](../resources/kubernetes_gateway_http_route.md) resource, as an import by ID reads it from the cluster.

@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -72,11 +71,15 @@ var (
 	_ resource.Resource                = (*d2kEnvironmentResource)(nil)
 	_ resource.ResourceWithConfigure   = (*d2kEnvironmentResource)(nil)
 	_ resource.ResourceWithImportState = (*d2kEnvironmentResource)(nil)
+	_ resource.ResourceWithIdentity    = (*d2kEnvironmentResource)(nil)
 )
 
 func newD2KEnvironmentResource() resource.Resource { return &d2kEnvironmentResource{} }
 
-type d2kEnvironmentResource struct{ client *APIClient }
+type d2kEnvironmentResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type d2kEnvironmentModel struct {
 	ID                  types.String `tfsdk:"id"`
@@ -159,6 +162,7 @@ func (r *d2kEnvironmentResource) Configure(_ context.Context, req resource.Confi
 }
 
 func (r *d2kEnvironmentResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan d2kEnvironmentModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -219,6 +223,7 @@ func (r *d2kEnvironmentResource) Create(ctx context.Context, req resource.Create
 }
 
 func (r *d2kEnvironmentResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var state d2kEnvironmentModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -264,6 +269,7 @@ func (r *d2kEnvironmentResource) readInto(ctx context.Context, m *d2kEnvironment
 // its name, group and tags. Everything else is fixed by the d2k install and
 // forces a new resource.
 func (r *d2kEnvironmentResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan, state d2kEnvironmentModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -306,5 +312,5 @@ func (r *d2kEnvironmentResource) Delete(ctx context.Context, req resource.Delete
 }
 
 func (r *d2kEnvironmentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 }

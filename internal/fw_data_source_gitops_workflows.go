@@ -160,6 +160,6 @@ func (d *gitopsWorkflowsDataSource) Read(ctx context.Context, req datasource.Rea
 
 	data.Workflows = types.ListValueMust(types.ObjectType{AttrTypes: gitopsWorkflowAttrTypes}, workflows)
 	data.Summary = summary.toList()
-	data.ID = types.StringValue("gitops-workflows-" + strconv.FormatInt(gitopsDSTimestamp(), 10))
+	data.ID = types.StringValue("gitops-workflows-" + strconv.FormatInt(makeTimestamp(), 10))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

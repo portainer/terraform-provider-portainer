@@ -16,17 +16,7 @@ The `portainer_edge_update_schedules` resource allows you to schedule update or 
 
 ## 📘 Example Usage
 
-```hcl
-resource "portainer_edge_update_schedules" "example" {
-  name            = "scheduled-edge-update"
-  agent_image     = "portainer/agent:2.19.0"
-  updater_image   = "portainer/portainer-updater:2.19.0"
-  registry_id     = 1
-  scheduled_time  = "2025-05-10T10:00:00Z"
-  group_ids       = [1]
-  type            = 0 # 0 = update, 1 = rollback
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_edge_update_schedules/resource.tf" }}
 
 ---
 
@@ -48,6 +38,12 @@ resource "portainer_edge_update_schedules" "example" {
 
 Edge update schedules can be imported using their numeric ID:
 
-```shell
-terraform import portainer_edge_update_schedules.example 42
-```
+{{ codefile "shell" "examples/resources/portainer_edge_update_schedules/import.sh" }}
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the numeric ID as `id` in an `import` block. The ID string above keeps working.
+
+{{ codefile "hcl" "examples/resources/portainer_edge_update_schedules/import-by-identity.tf" }}
+
+`terraform query` (Terraform 1.14+) with the [`portainer_edge_update_schedules` list resource](../list-resources/edge_update_schedules.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

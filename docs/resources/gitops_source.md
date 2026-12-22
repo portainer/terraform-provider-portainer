@@ -39,6 +39,25 @@ resource "portainer_gitops_source" "apps" {
 }
 ```
 
+### Private repository with a shared Git credential
+
+```hcl
+resource "portainer_shared_git_credential" "github" {
+  name               = "github-org"
+  username           = "ci-bot"
+  password           = var.git_token
+  authorization_type = 1
+  url_pattern        = "github.com/acme/*"
+}
+
+resource "portainer_gitops_source" "platform" {
+  url                  = "https://github.com/acme/platform.git"
+  git_provider         = "github"
+  authentication_type  = "token"
+  shared_credential_id = portainer_shared_git_credential.github.id
+}
+```
+
 Validate the credentials before creating the source with the `portainer_gitops_source_connection` data source.
 
 ## Arguments Reference
@@ -55,12 +74,15 @@ Validate the credentials before creating the source with the `portainer_gitops_s
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
 - `administrators_only` (Boolean) Whether the source is restricted to administrators. Only honoured at creation time; Portainer's update API does not carry this field.
+- `authentication_type` (String) How the credentials authenticate: `basic` (username and password) or `token` (access token). Left out, it is not sent and Portainer decides. Business Edition 2.45 or later.
+- `git_provider` (String) Git hosting provider of the repository, which selects how Portainer authenticates against it: `custom`, `github`, `gitlab`, `bitbucket-cloud`, `bitbucket-datacenter`, `azure-devops` or `gitea-forgejo`. Left out, it is not sent and Portainer detects it. Business Edition 2.45 or later.
 - `interval` (String) Polling interval for the repository as a Go duration string (for example `5m`). Leave unset to keep Portainer's default.
 - `name` (String) Name of the GitOps source as displayed in Portainer. Portainer derives one from the repository URL when this is not set.
 - `password` (String, Sensitive) Password or personal access token paired with `username`. Portainer never returns it, so it is kept from configuration and cannot detect drift. Use `password_wo` to keep it out of state.
 - `password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only password or personal access token paired with `username` (supports ephemeral values; never stored in Terraform state). Conflicts with `password`. Requires Terraform 1.11 or later.
 - `password_wo_version` (Number) Version of `password_wo`. Increment it to send a new value.
 - `public` (Boolean) Whether every user can use this source. Changing it is applied through the source's access-control endpoint.
+- `shared_credential_id` (Number) Identifier of a shared Git credential (`portainer_shared_git_credential`) to authenticate with instead of `username` and `password`. Business Edition 2.45 or later.
 - `team_accesses` (List of Number) IDs of teams granted access to the source. Applied through the source's access-control endpoint.
 - `tls_skip_verify` (Boolean) Whether to skip TLS certificate verification when contacting the Git repository.
 - `user_accesses` (List of Number) IDs of users granted access to the source. Applied through the source's access-control endpoint.
@@ -78,6 +100,9 @@ Validate the credentials before creating the source with the `portainer_gitops_s
 
 - `administrators_only`: Only honoured at creation time — changing it replaces the resource.
 - `id`: Identifier of the GitOps source.
+- `authentication_type`, `git_provider`, `shared_credential_id`: Business Edition 2.45 or later. Sent in the source's
+  authentication only when configured, and read back only while configured, so drift made in Portainer shows while a
+  source managed without them plans no change. With `shared_credential_id`, `username` and `password` can be left out.
 
 Portainer splits an update across two endpoints: `url`, `name`, `interval`, `tls_skip_verify` and the credentials go to the source itself, while `public`, `user_accesses` and `team_accesses` go to its access-control endpoint. The provider calls each only when its own fields changed.
 
@@ -99,7 +124,7 @@ Terraform 1.12 and later can also import by resource identity: the object's nume
 
 ```hcl
 import {
-  to       = portainer_gitops_source.example
+  to = portainer_gitops_source.example
   identity = {
     id = "12"
   }

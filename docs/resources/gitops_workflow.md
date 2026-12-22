@@ -272,7 +272,7 @@ Terraform 1.12 and later can also import by resource identity: the object's nume
 
 ```hcl
 import {
-  to       = portainer_gitops_workflow.example
+  to = portainer_gitops_workflow.example
   identity = {
     id = "4"
   }

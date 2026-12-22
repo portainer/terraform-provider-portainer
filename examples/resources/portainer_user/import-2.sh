@@ -1,0 +1,1 @@
+terraform import portainer_user.your_user youruser

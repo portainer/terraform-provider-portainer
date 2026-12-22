@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func newKubernetesPodLogsDataSource() datasource.DataSource {
@@ -37,30 +38,46 @@ func newKubernetesPodLogsDataSource() datasource.DataSource {
 			"logs":       k8sDSComputedString("Log output returned by the pod, as plain text."),
 			"line_count": k8sDSComputedInt("Number of non-empty lines in `logs`."),
 		},
-	}, map[string]interface{}{"timestamps": false, "previous": false}, kubernetesPodLogsRead)
+	}, kubernetesPodLogsRead)
 }
 
-func kubernetesPodLogsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
-	namespace := d.Get("namespace").(string)
-	podName := d.Get("pod_name").(string)
+type kubernetesPodLogsDSModel struct {
+	ID            types.String `tfsdk:"id"`
+	EnvironmentID types.Int64  `tfsdk:"environment_id"`
+	Namespace     types.String `tfsdk:"namespace"`
+	PodName       types.String `tfsdk:"pod_name"`
+	Container     types.String `tfsdk:"container"`
+	TailLines     types.Int64  `tfsdk:"tail_lines"`
+	SinceSeconds  types.Int64  `tfsdk:"since_seconds"`
+	Timestamps    types.Bool   `tfsdk:"timestamps"`
+	Previous      types.Bool   `tfsdk:"previous"`
+	Logs          types.String `tfsdk:"logs"`
+	LineCount     types.Int64  `tfsdk:"line_count"`
+}
+
+func kubernetesPodLogsRead(ctx context.Context, client *APIClient, m *kubernetesPodLogsDSModel) error {
+	k8sDSDefaultFalse(&m.Timestamps)
+	k8sDSDefaultFalse(&m.Previous)
+	envID := m.EnvironmentID.ValueInt64()
+	namespace := m.Namespace.ValueString()
+	podName := m.PodName.ValueString()
 
 	// The `follow` parameter is deliberately not exposed: it keeps the response
 	// open until the client disconnects, which would hang a plan or apply.
 	q := url.Values{}
-	if v, ok := d.GetOk("container"); ok {
-		q.Set("container", v.(string))
+	if v := m.Container.ValueString(); v != "" {
+		q.Set("container", v)
 	}
-	if v, ok := d.GetOk("tail_lines"); ok {
-		q.Set("tailLines", strconv.Itoa(v.(int)))
+	if v := m.TailLines.ValueInt64(); v != 0 {
+		q.Set("tailLines", strconv.FormatInt(v, 10))
 	}
-	if v, ok := d.GetOk("since_seconds"); ok {
-		q.Set("sinceSeconds", strconv.Itoa(v.(int)))
+	if v := m.SinceSeconds.ValueInt64(); v != 0 {
+		q.Set("sinceSeconds", strconv.FormatInt(v, 10))
 	}
-	if d.Get("timestamps").(bool) {
+	if m.Timestamps.ValueBool() {
 		q.Set("timestamps", "true")
 	}
-	if d.Get("previous").(bool) {
+	if m.Previous.ValueBool() {
 		q.Set("previous", "true")
 	}
 
@@ -87,13 +104,8 @@ func kubernetesPodLogsRead(ctx context.Context, client *APIClient, d *k8sDSData)
 		}
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"logs":       logs,
-		"line_count": lineCount,
-	}); err != nil {
-		return err
-	}
-
-	d.SetID(fmt.Sprintf("%d/%s/%s/log", envID, namespace, podName))
+	m.Logs = types.StringValue(logs)
+	m.LineCount = types.Int64Value(int64(lineCount))
+	m.ID = types.StringValue(fmt.Sprintf("%d/%s/%s/log", envID, namespace, podName))
 	return nil
 }

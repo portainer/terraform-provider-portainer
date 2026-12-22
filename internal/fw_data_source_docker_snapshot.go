@@ -5,13 +5,10 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var newDockerSnapshotDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_docker_snapshot",
-	schema:     dsDockerSnapshotSchema,
-	read:       dsDockerSnapshotRead,
-})
+var newDockerSnapshotDataSource = newModelDataSource("docker_snapshot", dsDockerSnapshotSchema, dsDockerSnapshotRead)
 
 func dsDockerSnapshotSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -23,8 +20,14 @@ func dsDockerSnapshotSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsDockerSnapshotRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	endpointID := dkInt(d, "endpoint_id")
+type dsDockerSnapshotModel struct {
+	ID         types.String `tfsdk:"id"`
+	EndpointID types.Int64  `tfsdk:"endpoint_id"`
+	Snapshot   types.String `tfsdk:"snapshot"`
+}
+
+func dsDockerSnapshotRead(ctx context.Context, client *APIClient, m *dsDockerSnapshotModel) error {
+	endpointID := m.EndpointID.ValueInt64()
 
 	snapshotURL := fmt.Sprintf("%s/docker/%d/snapshot", client.Endpoint, endpointID)
 	body, err := apiGETRaw(ctx, client, snapshotURL)
@@ -32,9 +35,7 @@ func dsDockerSnapshotRead(ctx context.Context, d *dkBag, client *APIClient) erro
 		return fmt.Errorf("failed to read the snapshot of environment %d: %w", endpointID, err)
 	}
 
-	if err := d.SetFields(map[string]interface{}{"snapshot": string(body)}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-docker-snapshot-%d", endpointID))
+	m.Snapshot = types.StringValue(string(body))
+	m.ID = idValue(fmt.Sprintf("portainer-docker-snapshot-%d", endpointID))
 	return nil
 }

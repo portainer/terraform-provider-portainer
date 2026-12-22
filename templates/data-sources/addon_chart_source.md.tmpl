@@ -13,20 +13,7 @@ Checks where an addon's chart would be pulled from, before an install is attempt
 
 ## Example Usage
 
-```hcl
-data "portainer_addon_chart_source" "portal" {
-  addon_id    = "portal-template"
-  registry_id = portainer_registry.internal.id
-  chart       = "portainer/charts/portal"
-}
-
-resource "portainer_addon" "portal" {
-  addon_id    = data.portainer_addon_chart_source.portal.addon_id
-  registry_id = portainer_registry.internal.id
-  chart       = "portainer/charts/portal"
-  version     = data.portainer_addon_chart_source.portal.versions[0]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_addon_chart_source/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

@@ -13,11 +13,7 @@ The `portainer_tag` resource allows you to manage tags in Portainer.
 
 ### Create Tag
 
-```hcl
-resource "portainer_tag" "your-tag" {
-  name = "your-tag"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_tag/resource.tf" }}
 ## Lifecycle & Behavior
 
 Tags are recreated if their name changes.
@@ -38,21 +34,12 @@ terraform apply
 
 Tags can be imported using their numeric ID:
 
-```shell
-terraform import portainer_tag.example 42
-```
+{{ codefile "shell" "examples/resources/portainer_tag/import.sh" }}
 
 ### Import by identity
 
 Terraform 1.12 and later can also import by resource identity: the object's numeric ID as `id` in an `import` block. The ID string above keeps working.
 
-```hcl
-import {
-  to       = portainer_tag.example
-  identity = {
-    id = "42"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_tag/import-by-identity.tf" }}
 
 `terraform query` (Terraform 1.14+) with the [`portainer_tag` list resource](../list-resources/tag.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.1.0 on; state written by v3.0.0 gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

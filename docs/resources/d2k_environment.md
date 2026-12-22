@@ -87,3 +87,18 @@ terraform import portainer_d2k_environment.team_a 12
 ```
 
 The import ID is the ID of the D2K environment. `name` is read back from the namespace.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the environment ID as `id` in an `import` block. The ID string above keeps working.
+
+```hcl
+import {
+  to = portainer_d2k_environment.example
+  identity = {
+    id = "12"
+  }
+}
+```
+
+`terraform query` (Terraform 1.14+) with the [`portainer_d2k_environment` list resource](../list-resources/d2k_environment.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

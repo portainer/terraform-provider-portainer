@@ -28,6 +28,7 @@ type gitopsHelmValuesModel struct {
 	Username       types.String `tfsdk:"username"`
 	Password       types.String `tfsdk:"password"`
 	SourceID       types.Int64  `tfsdk:"source_id"`
+	StackID        types.Int64  `tfsdk:"stack_id"`
 	TLSSkipVerify  types.Bool   `tfsdk:"tls_skip_verify"`
 	MergedValues   types.String `tfsdk:"merged_values"`
 	FilesProcessed types.List   `tfsdk:"files_processed"`
@@ -68,6 +69,7 @@ func (d *gitopsHelmValuesDataSource) Schema(_ context.Context, _ datasource.Sche
 				Optional:    true,
 				Description: "Identifier of a GitOps source to take the credentials from instead of giving them here.",
 			},
+			"stack_id": gitopsDSStackIDAttribute(),
 			"tls_skip_verify": schema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
@@ -103,7 +105,7 @@ func (d *gitopsHelmValuesDataSource) Read(ctx context.Context, req datasource.Re
 	client := d.client
 	data.TLSSkipVerify = gitopsDSBoolDefault(data.TLSSkipVerify)
 
-	payload := gitopsDSRepositoryPayload(data.Repository, data.Reference, data.TLSSkipVerify, data.Username, data.Password, data.SourceID)
+	payload := gitopsDSRepositoryPayload(data.Repository, data.Reference, data.TLSSkipVerify, data.Username, data.Password, data.SourceID, data.StackID)
 	files := []string{}
 	resp.Diagnostics.Append(data.ValuesFiles.ElementsAs(ctx, &files, false)...)
 	if resp.Diagnostics.HasError() {
@@ -133,7 +135,7 @@ func (d *gitopsHelmValuesDataSource) Read(ctx context.Context, req datasource.Re
 	}
 
 	data.MergedValues = types.StringValue(response.MergedValues)
-	data.FilesProcessed = gitopsDSStringList(processed)
+	data.FilesProcessed = stringListValue(processed)
 	data.CommitHash = types.StringValue(response.CommitHash)
 	data.ID = types.StringValue("portainer-gitops-helm-values-" + data.Repository.ValueString())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)

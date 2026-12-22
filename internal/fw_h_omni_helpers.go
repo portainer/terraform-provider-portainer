@@ -539,13 +539,3 @@ type omniMachineStatus struct {
 		} `json:"platform_metadata"`
 	} `json:"spec"`
 }
-
-// omniStringList is a list(string) that, like SDKv2, holds an empty list for
-// a missing API value.
-func omniStringList(values []string) types.List {
-	elems := make([]attr.Value, 0, len(values))
-	for _, v := range values {
-		elems = append(elems, types.StringValue(v))
-	}
-	return types.ListValueMust(types.StringType, elems)
-}

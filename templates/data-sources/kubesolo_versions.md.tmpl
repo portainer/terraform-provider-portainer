@@ -15,12 +15,6 @@ Portainer's own KubeSolo install over SSH (`/kubesolo/tests` and `/kubesolo/inst
 
 ## Example Usage
 
-```hcl
-data "portainer_kubesolo_versions" "this" {}
-
-output "kubesolo_bundled" {
-  value = data.portainer_kubesolo_versions.this.bundled
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubesolo_versions/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

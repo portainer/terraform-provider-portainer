@@ -7,13 +7,10 @@ import (
 	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var newStackDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_stack",
-	schema:     dsStackSchema,
-	read:       dsStackRead,
-})
+var newStackDataSource = newModelDataSource("stack", dsStackSchema, dsStackRead)
 
 func dsStackSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -27,9 +24,17 @@ func dsStackSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsStackRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	name := dkString(d, "name")
-	endpointID := dkInt(d, "endpoint_id")
+type dsStackModel struct {
+	ID         types.String `tfsdk:"id"`
+	EndpointID types.Int64  `tfsdk:"endpoint_id"`
+	Name       types.String `tfsdk:"name"`
+	SwarmID    types.String `tfsdk:"swarm_id"`
+	Type       types.Int64  `tfsdk:"type"`
+}
+
+func dsStackRead(ctx context.Context, client *APIClient, m *dsStackModel) error {
+	name := m.Name.ValueString()
+	endpointID := int(m.EndpointID.ValueInt64())
 
 	var stacks []struct {
 		ID         int    `json:"Id"`
@@ -44,13 +49,9 @@ func dsStackRead(ctx context.Context, d *dkBag, client *APIClient) error {
 
 	for _, s := range stacks {
 		if s.Name == name && s.EndpointID == endpointID {
-			d.SetID(strconv.Itoa(s.ID))
-			if err := d.Set("type", s.Type); err != nil {
-				return err
-			}
-			if err := d.Set("swarm_id", s.SwarmID); err != nil {
-				return err
-			}
+			m.ID = idValue(strconv.Itoa(s.ID))
+			m.Type = types.Int64Value(int64(s.Type))
+			m.SwarmID = types.StringValue(s.SwarmID)
 			return nil
 		}
 	}

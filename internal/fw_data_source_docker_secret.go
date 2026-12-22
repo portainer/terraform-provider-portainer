@@ -8,11 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 )
 
-var newDockerSecretDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_docker_secret",
-	schema:     dsDockerSecretSchema,
-	read:       dsDockerSecretRead,
-})
+var newDockerSecretDataSource = newModelDataSource("docker_secret", dsDockerSecretSchema, dsDockerSecretRead)
 
 func dsDockerSecretSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -24,9 +20,9 @@ func dsDockerSecretSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsDockerSecretRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	endpointID := dkInt(d, "endpoint_id")
-	name := dkString(d, "name")
+func dsDockerSecretRead(ctx context.Context, client *APIClient, m *dsDockerLookupModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	name := m.Name.ValueString()
 
 	path := fmt.Sprintf("/endpoints/%d/docker/secrets", endpointID)
 	var secrets []struct {
@@ -41,7 +37,7 @@ func dsDockerSecretRead(ctx context.Context, d *dkBag, client *APIClient) error 
 
 	for _, s := range secrets {
 		if s.Spec.Name == name {
-			d.SetID(s.ID)
+			m.ID = idValue(s.ID)
 			return nil
 		}
 	}

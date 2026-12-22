@@ -70,6 +70,9 @@ func TestEndpointsSummaryDataSource_TopLevelFallback(t *testing.T) {
 }
 
 func TestAccEndpointsSummaryDataSource(t *testing.T) {
+	accStart(t)
+	// The previous LTS line (2.39) has no /endpoints/summary.
+	accRequireVersion(t, "2.45.0", "GET /endpoints/summary")
 	resource.Test(t, resource.TestCase{
 		PreCheck: func() { accPreCheck(t) },
 		Steps: []resource.TestStep{{

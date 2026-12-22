@@ -78,7 +78,7 @@ Terraform 1.12 and later can also import by resource identity: the object's nume
 
 ```hcl
 import {
-  to       = portainer_endpoint_group.example
+  to = portainer_endpoint_group.example
   identity = {
     id = "2"
   }

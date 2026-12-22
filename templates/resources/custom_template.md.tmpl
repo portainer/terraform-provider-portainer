@@ -13,50 +13,13 @@ You can create templates using inline content (`file_content`), from a local fil
 ## Example Usage
 
 ### Create Custom Template using `file_content`
-```hcl
-resource "portainer_custom_template" "example_string" {
-  title        = "nginx-string"
-  description  = "Template from inline string"
-  note         = "This is from string"
-  platform     = 1
-  type         = 2
-  file_content = <<-EOT
-    version: "3"
-    services:
-      web:
-        image: nginx
-  EOT
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_custom_template/resource.tf" }}
 
 ### Create Custom Template from local file
-```hcl
-resource "portainer_custom_template" "example_file" {
-  title        = "nginx-file"
-  description  = "Template from file"
-  note         = "Note here"
-  platform     = 1
-  type         = 2
-  file_path    = "./templates/nginx.yml"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_custom_template/resource-create-custom-template-from-local-file.tf" }}
 
 ### Create Custom Template from Git repository
-```hcl
-resource "portainer_custom_template" "example_git" {
-  title                   = "nginx-git"
-  description             = "From Git"
-  note                    = "Git-based template"
-  platform                = 1
-  type                    = 2
-  repository_url          = "https://github.com/example/repo"
-  repository_username     = "gituser"
-  repository_password     = "supersecret"
-  repository_reference    = "refs/heads/main"
-  compose_file_path       = "docker-compose.yml"
-  tlsskip_verify          = false
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_custom_template/resource-create-custom-template-from-git-repository.tf" }}
 
 ## Lifecycle & Behavior
 Custom templates are immutable in Portainer. To update, you must destroy and recreate them.
@@ -103,48 +66,18 @@ Arguments: `repository_url`, `source_id`, `repository_reference`, `compose_file_
 
 > **Business Edition only.** Community Edition ignores it. Only sent (on create and update) when the block is set; read back only while it is configured, with unset attributes left unset.
 
-```hcl
-resource "portainer_custom_template" "edge" {
-  title         = "edge-web"
-  description   = "Edge web stack"
-  note          = "Edge template"
-  platform      = 1
-  type          = 2
-  edge_template = true
-  file_content  = file("docker-compose.yml")
-
-  edge_settings {
-    retry_deploy  = true
-    retry_period  = 300
-    relative_path = "/opt/edge"
-    stagger_config {
-      stagger_option  = "parallel"
-      parallel_option = "fixed"
-      device_number   = 5
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_custom_template/resource-edge-settings-block.tf" }}
 
 ## Import
 
 Custom templates can be imported using their numeric ID:
 
-```shell
-terraform import portainer_custom_template.example 42
-```
+{{ codefile "shell" "examples/resources/portainer_custom_template/import.sh" }}
 
 ### Import by identity
 
 Terraform 1.12 and later can also import by resource identity: the object's numeric ID as `id` in an `import` block. The ID string above keeps working.
 
-```hcl
-import {
-  to       = portainer_custom_template.example
-  identity = {
-    id = "9"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_custom_template/import-by-identity.tf" }}
 
 `terraform query` (Terraform 1.14+) with the [`portainer_custom_template` list resource](../list-resources/custom_template.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.1.0 on; state written by v3.0.0 gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

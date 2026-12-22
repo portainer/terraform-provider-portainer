@@ -14,47 +14,10 @@ All fields are immutable (`ForceNew`). Changing any field will destroy the exist
 ## Example Usage
 
 ### Silence all critical alerts for maintenance
-```hcl
-resource "portainer_alerting_silence" "maintenance" {
-  alert_manager_url = "http://alertmanager.monitoring.svc:9093"
-  comment           = "Scheduled maintenance window"
-  created_by        = "terraform"
-  starts_at         = "2026-04-12T00:00:00Z"
-  ends_at           = "2026-04-12T06:00:00Z"
-
-  matchers {
-    name     = "severity"
-    value    = "critical"
-    is_regex = false
-    is_equal = true
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_alerting_silence/resource.tf" }}
 
 ### Silence alerts matching a regex pattern
-```hcl
-resource "portainer_alerting_silence" "regex_silence" {
-  alert_manager_url = "http://alertmanager.monitoring.svc:9093"
-  comment           = "Suppress disk alerts on test nodes"
-  created_by        = "terraform"
-  starts_at         = "2026-04-12T00:00:00Z"
-  ends_at           = "2026-04-13T00:00:00Z"
-
-  matchers {
-    name     = "alertname"
-    value    = "DiskSpace.*"
-    is_regex = true
-    is_equal = true
-  }
-
-  matchers {
-    name     = "environment"
-    value    = "test"
-    is_regex = false
-    is_equal = true
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_alerting_silence/resource-silence-alerts-matching-a-regex-pattern.tf" }}
 
 ## Lifecycle & Behavior
 - **Create**: Sends `POST /observability/alerting/silence` with the silence definition.
@@ -71,6 +34,12 @@ resource "portainer_alerting_silence" "regex_silence" {
 
 ## Import
 Silences can be imported using the silence ID:
-```bash
-terraform import portainer_alerting_silence.maintenance <silence-id>
-```
+{{ codefile "bash" "examples/resources/portainer_alerting_silence/import.sh" }}
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the silence ID as `id` in an `import` block. The ID string above keeps working.
+
+{{ codefile "hcl" "examples/resources/portainer_alerting_silence/import-by-identity.tf" }}
+
+There is no list resource: Portainer has no endpoint that lists silences, and it cannot read one back either, so an import (by ID or by identity) knows only the ID and plans to replace the silence. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

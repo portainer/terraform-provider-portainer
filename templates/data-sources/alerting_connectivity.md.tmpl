@@ -13,11 +13,7 @@ Tests whether Portainer can reach an Alertmanager.
 
 ## Example Usage
 
-```hcl
-data "portainer_alerting_connectivity" "main" {
-  url = "http://alertmanager.example.com:9093"
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_alerting_connectivity/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

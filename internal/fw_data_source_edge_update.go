@@ -94,7 +94,7 @@ func (d *edgeUpdateScheduleInfoDataSource) Read(ctx context.Context, _ datasourc
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &edgeUpdateScheduleInfoModel{
 		ID:                  types.StringValue("portainer-edge-update-schedule-info"),
-		AgentVersions:       edgeStringList(edgeSortedStrings(versions)),
+		AgentVersions:       stringListValue(sortedStrings(versions)),
 		MinimumAgentVersion: types.StringValue(info.MinAgentVersion),
 		UpToDateCount:       types.Int64Value(int64(info.UpToDateCount)),
 		OutdatedCount:       types.Int64Value(int64(info.OutdatedCount)),

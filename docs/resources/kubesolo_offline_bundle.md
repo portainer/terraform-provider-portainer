@@ -52,3 +52,18 @@ terraform import portainer_kubesolo_offline_bundle.amd64 kubesolo-v1.2.3-linux-a
 ```
 
 The import ID is the tarball name. Portainer does not expose the stored file's content or digest, so the first apply after an import uploads the file at `file_path` again.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the tarball name as `id` in an `import` block. The ID string above keeps working.
+
+```hcl
+import {
+  to = portainer_kubesolo_offline_bundle.example
+  identity = {
+    id = "kubesolo-v1.2.3-linux-amd64-offline.tar.gz"
+  }
+}
+```
+
+`terraform query` (Terraform 1.14+) with the [`portainer_kubesolo_offline_bundle` list resource](../list-resources/kubesolo_offline_bundle.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

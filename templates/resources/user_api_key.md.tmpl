@@ -17,18 +17,7 @@ This closes a gap in `portainer_user`, whose `generate_api_key` argument can iss
 
 ## Example Usage
 
-```hcl
-resource "portainer_user_api_key" "terraform" {
-  user_id     = portainer_user.ci.id
-  description = "terraform"
-  password    = var.ci_user_password
-}
-
-output "ci_api_key" {
-  value     = portainer_user_api_key.terraform.raw_api_key
-  sensitive = true
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_user_api_key/resource.tf" }}
 
 Rotating a key is a `terraform apply -replace`, or a change to `description`: every argument forces a new key, because Portainer has no update for one.
 
@@ -54,23 +43,7 @@ provider: the alias would try to log in during the plan, while the user does not
 So the account the key is for has to exist beforehand, and the provider has to be signed in
 as that account:
 
-```hcl
-provider "portainer" {
-  endpoint     = var.portainer_url
-  api_user     = var.username
-  api_password = var.password
-}
-
-data "portainer_user" "self" {
-  username = var.username
-}
-
-resource "portainer_user_api_key" "key" {
-  user_id     = tonumber(data.portainer_user.self.id)
-  description = "ci"
-  password    = var.password
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_user_api_key/resource-authentication.tf" }}
 
 To issue a key for a user Terraform creates, split it across two applies: create the user in
 one configuration, then run a second one signed in as them.

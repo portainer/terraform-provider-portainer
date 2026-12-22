@@ -13,13 +13,7 @@ Checks whether Portainer can reach a OneUptime instance with the given details, 
 
 ## Example Usage
 
-```hcl
-data "portainer_policy_observability_test" "oneuptime" {
-  one_uptime_url = "https://oneuptime.example.com"
-  api_key        = var.oneuptime_api_key
-  project_id     = var.oneuptime_project
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_policy_observability_test/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

@@ -28,10 +28,10 @@ resource "portainer_tag" "your-tag" {
 }
 
 resource "portainer_edge_group" "dynamic_group" {
-  name           = "dynamic-group"
-  dynamic        = true
-  partial_match  = true
-  tag_ids        = [portainer_tag.your-group.id]
+  name          = "dynamic-group"
+  dynamic       = true
+  partial_match = true
+  tag_ids       = [portainer_tag.your-group.id]
 }
 ```
 ## Lifecycle & Behavior
@@ -88,7 +88,7 @@ Terraform 1.12 and later can also import by resource identity: the object's nume
 
 ```hcl
 import {
-  to       = portainer_edge_group.example
+  to = portainer_edge_group.example
   identity = {
     id = "4"
   }

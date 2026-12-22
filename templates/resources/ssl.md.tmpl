@@ -13,13 +13,7 @@ It supports toggling HTTP access and providing the certificate and key as string
 > ⚠️ This resource requires administrator access.
 
 ## Example Usage
-```hcl
-resource "portainer_ssl" "cert_update" {
-  cert         = file("certs/server.crt")
-  key          = file("certs/server.key")
-  http_enabled = false
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_ssl/resource.tf" }}
 
 ## Lifecycle & Behavior
 SSL of Portainer are modify if any of the arguments/files change by run:
@@ -46,6 +40,4 @@ $ openssl req -x509 -newkey rsa:4096 -keyout certs/server.key -out certs/server.
 
 The SSL configuration is a singleton resource; import using the fixed ID `portainer-ssl`:
 
-```shell
-terraform import portainer_ssl.example portainer-ssl
-```
+{{ codefile "shell" "examples/resources/portainer_ssl/import.sh" }}

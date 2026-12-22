@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_namespace_system.example 1:kube-system

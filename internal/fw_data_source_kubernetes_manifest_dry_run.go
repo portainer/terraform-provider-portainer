@@ -45,21 +45,41 @@ func newKubernetesManifestDryRunDataSource() datasource.DataSource {
 				k8sDSField{"message", types.StringType, "Validation error reported by the Kubernetes API server, empty when the document passed."},
 			),
 		},
-	}, map[string]interface{}{"fail_on_invalid": false}, kubernetesManifestDryRunRead)
+	}, kubernetesManifestDryRunRead)
 }
 
-func kubernetesManifestDryRunRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
+type kubernetesManifestDryRunDSModel struct {
+	ID            types.String                            `tfsdk:"id"`
+	EnvironmentID types.Int64                             `tfsdk:"environment_id"`
+	Manifests     []types.String                          `tfsdk:"manifests"`
+	Namespace     types.String                            `tfsdk:"namespace"`
+	FailOnInvalid types.Bool                              `tfsdk:"fail_on_invalid"`
+	Passed        types.Bool                              `tfsdk:"passed"`
+	FailedCount   types.Int64                             `tfsdk:"failed_count"`
+	Results       []kubernetesManifestDryRunResultDSModel `tfsdk:"results"`
+}
 
-	rawManifests := d.Get("manifests").([]interface{})
-	manifests := make([]string, len(rawManifests))
-	for i, m := range rawManifests {
-		manifests[i] = m.(string)
+type kubernetesManifestDryRunResultDSModel struct {
+	Kind          string `tfsdk:"kind"`
+	Name          string `tfsdk:"name"`
+	Namespace     string `tfsdk:"namespace"`
+	DocumentIndex int    `tfsdk:"document_index"`
+	Status        string `tfsdk:"status"`
+	Message       string `tfsdk:"message"`
+}
+
+func kubernetesManifestDryRunRead(ctx context.Context, client *APIClient, m *kubernetesManifestDryRunDSModel) error {
+	k8sDSDefaultFalse(&m.FailOnInvalid)
+	envID := int(m.EnvironmentID.ValueInt64())
+
+	manifests := make([]string, len(m.Manifests))
+	for i, manifest := range m.Manifests {
+		manifests[i] = manifest.ValueString()
 	}
 
 	payload := map[string]interface{}{"manifests": manifests}
-	if ns, ok := d.GetOk("namespace"); ok {
-		payload["namespace"] = ns.(string)
+	if ns := m.Namespace.ValueString(); ns != "" {
+		payload["namespace"] = ns
 	}
 
 	var response struct {
@@ -75,38 +95,33 @@ func kubernetesManifestDryRunRead(ctx context.Context, client *APIClient, d *k8s
 
 	url := fmt.Sprintf("%s/kubernetes/%d/manifests/dry_run", client.Endpoint, envID)
 	if err := doJSON(ctx, client, http.MethodPost, url, payload, &response); err != nil {
+		// Portainer added the dry run in 2.45; the 2.39 LTS answers 404.
+		err = explainUnsupported(ctx, client, err, "portainer_kubernetes_manifest_dry_run", requires245)
 		return fmt.Errorf("failed to dry-run Kubernetes manifests: %w", err)
 	}
 
-	results := make([]map[string]interface{}, len(response.Results))
+	results := make([]kubernetesManifestDryRunResultDSModel, len(response.Results))
 	failures := []string{}
 	for i, r := range response.Results {
-		results[i] = map[string]interface{}{
-			"kind":           r.Kind,
-			"name":           r.Name,
-			"namespace":      r.Namespace,
-			"document_index": r.DocumentIndex,
-			"status":         r.Status,
-			"message":        r.Message,
+		results[i] = kubernetesManifestDryRunResultDSModel{
+			Kind:          r.Kind,
+			Name:          r.Name,
+			Namespace:     r.Namespace,
+			DocumentIndex: r.DocumentIndex,
+			Status:        r.Status,
+			Message:       r.Message,
 		}
 		if r.Status != manifestDryRunStatusPass {
 			failures = append(failures, fmt.Sprintf("document %d (%s/%s): %s", r.DocumentIndex, r.Kind, r.Name, r.Message))
 		}
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"results":      results,
-		"passed":       len(failures) == 0,
-		"failed_count": len(failures),
-	}); err != nil {
-		return err
-	}
+	m.Results = results
+	m.Passed = types.BoolValue(len(failures) == 0)
+	m.FailedCount = types.Int64Value(int64(len(failures)))
+	m.ID = types.StringValue(strconv.FormatInt(time.Now().Unix(), 10) + "/" + strconv.Itoa(envID))
 
-	// The dry run itself succeeded even when a document is invalid, so the ID is
-	// set before the opt-in failure below: the outcome stays readable in state.
-	d.SetID(strconv.FormatInt(time.Now().Unix(), 10) + "/" + strconv.Itoa(envID))
-
-	if len(failures) > 0 && d.Get("fail_on_invalid").(bool) {
+	if len(failures) > 0 && m.FailOnInvalid.ValueBool() {
 		return fmt.Errorf("%d of %d Kubernetes manifest document(s) failed validation:\n  %s",
 			len(failures), len(response.Results), strings.Join(failures, "\n  "))
 	}

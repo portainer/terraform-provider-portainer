@@ -32,11 +32,33 @@ func newKubernetesNodesDataSource() datasource.DataSource {
 				k8sDSField{"usage_memory", types.StringType, "Current memory usage from the metrics server, empty when metrics-server is not installed."},
 			),
 		},
-	}, nil, kubernetesNodesRead)
+	}, kubernetesNodesRead)
 }
 
-func kubernetesNodesRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
+type kubernetesNodesDSModel struct {
+	ID            types.String            `tfsdk:"id"`
+	EnvironmentID types.Int64             `tfsdk:"environment_id"`
+	Nodes         []kubernetesNodeDSModel `tfsdk:"nodes"`
+}
+
+type kubernetesNodeDSModel struct {
+	Name            string            `tfsdk:"name"`
+	Ready           bool              `tfsdk:"ready"`
+	Unschedulable   bool              `tfsdk:"unschedulable"`
+	KubeletVersion  string            `tfsdk:"kubelet_version"`
+	OSImage         string            `tfsdk:"os_image"`
+	InternalIP      string            `tfsdk:"internal_ip"`
+	Labels          map[string]string `tfsdk:"labels"`
+	CapacityCPU     string            `tfsdk:"capacity_cpu"`
+	CapacityMemory  string            `tfsdk:"capacity_memory"`
+	AvailableCPU    int               `tfsdk:"available_cpu"`
+	AvailableMemory int               `tfsdk:"available_memory"`
+	UsageCPU        string            `tfsdk:"usage_cpu"`
+	UsageMemory     string            `tfsdk:"usage_memory"`
+}
+
+func kubernetesNodesRead(ctx context.Context, client *APIClient, m *kubernetesNodesDSModel) error {
+	envID := int(m.EnvironmentID.ValueInt64())
 
 	var nodes []struct {
 		Metadata struct {
@@ -93,7 +115,7 @@ func kubernetesNodesRead(ctx context.Context, client *APIClient, d *k8sDSData) e
 		}
 	}
 
-	out := make([]map[string]interface{}, len(nodes))
+	out := make([]kubernetesNodeDSModel, len(nodes))
 	for i, n := range nodes {
 		ready := false
 		for _, c := range n.Status.Conditions {
@@ -109,32 +131,24 @@ func kubernetesNodesRead(ctx context.Context, client *APIClient, d *k8sDSData) e
 				break
 			}
 		}
-		labels := n.Metadata.Labels
-		if labels == nil {
-			labels = map[string]string{}
-		}
-
-		out[i] = map[string]interface{}{
-			"name":             n.Metadata.Name,
-			"ready":            ready,
-			"unschedulable":    n.Spec.Unschedulable,
-			"kubelet_version":  n.Status.NodeInfo.KubeletVersion,
-			"os_image":         n.Status.NodeInfo.OSImage,
-			"internal_ip":      internalIP,
-			"labels":           labels,
-			"capacity_cpu":     n.Status.Capacity["cpu"],
-			"capacity_memory":  n.Status.Capacity["memory"],
-			"available_cpu":    limits[n.Metadata.Name].CPU,
-			"available_memory": limits[n.Metadata.Name].Memory,
-			"usage_cpu":        usage[n.Metadata.Name].cpu,
-			"usage_memory":     usage[n.Metadata.Name].memory,
+		out[i] = kubernetesNodeDSModel{
+			Name:            n.Metadata.Name,
+			Ready:           ready,
+			Unschedulable:   n.Spec.Unschedulable,
+			KubeletVersion:  n.Status.NodeInfo.KubeletVersion,
+			OSImage:         n.Status.NodeInfo.OSImage,
+			InternalIP:      internalIP,
+			Labels:          k8sDSStringMapOf(n.Metadata.Labels),
+			CapacityCPU:     n.Status.Capacity["cpu"],
+			CapacityMemory:  n.Status.Capacity["memory"],
+			AvailableCPU:    limits[n.Metadata.Name].CPU,
+			AvailableMemory: limits[n.Metadata.Name].Memory,
+			UsageCPU:        usage[n.Metadata.Name].cpu,
+			UsageMemory:     usage[n.Metadata.Name].memory,
 		}
 	}
 
-	if err := d.Set("nodes", out); err != nil {
-		return err
-	}
-
-	d.SetID(strconv.Itoa(envID) + "/nodes")
+	m.Nodes = out
+	m.ID = types.StringValue(strconv.Itoa(envID) + "/nodes")
 	return nil
 }

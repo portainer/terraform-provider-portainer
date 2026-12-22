@@ -228,3 +228,125 @@ data "portainer_ldap_check" "c" {
 		resource.TestMatchResourceAttr("data.portainer_ldap_check.c", "error", regexpMust(`invalid credentials`)),
 	))
 }
+
+// ldapV320HCL sets every connection argument added in v3.2.0.
+const ldapV320HCL = `
+  urls        = ["ldaps://dc1.example.com:636", "ldaps://dc2.example.com:636"]
+  server_type = 2
+  tls         = true
+  tls_ca_cert = "/data/tls/ldap/ca.pem"
+  tls_cert    = "/data/tls/ldap/cert.pem"
+  tls_key     = "/data/tls/ldap/key.pem"
+  kerberos {
+    realm         = "EXAMPLE.COM"
+    service       = "ldap"
+    username      = "portainer"
+    password      = "krb-secret"
+    configuration = "[libdefaults]"
+  }`
+
+// TestLDAPDataSources_V320Settings: every LDAP data source sends the server
+// URLs, server type, TLS and Kerberos settings, nested as PUT /settings
+// nests them, to a Business Edition server.
+func TestLDAPDataSources_V320Settings(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ typ, path, extra string }{
+		{"portainer_ldap_check", "/ldap/check", ""},
+		{"portainer_ldap_users", "/ldap/users", ""},
+		{"portainer_ldap_groups", "/ldap/groups", ""},
+		{"portainer_ldap_admin_groups", "/ldap/admin-groups", ""},
+		{"portainer_ldap_login_test", "/ldap/test", "username = \"alice\"\n  test_password = \"pw\""},
+	} {
+		t.Run(tc.typ, func(t *testing.T) {
+			t.Parallel()
+			mock := NewMockServer(t)
+			mock.On("GET", "/system/version", RespondJSON(http.StatusOK, map[string]string{"ServerVersion": "2.45.3", "ServerEdition": "EE"}))
+			mock.On("POST", "/ldap/check", RespondString(http.StatusNoContent, "", ""))
+			mock.On("POST", "/ldap/users", RespondJSON(http.StatusOK, []interface{}{}))
+			mock.On("POST", "/ldap/groups", RespondJSON(http.StatusOK, []interface{}{}))
+			mock.On("POST", "/ldap/admin-groups", RespondJSON(http.StatusOK, []string{}))
+			mock.On("POST", "/ldap/test", RespondJSON(http.StatusOK, map[string]interface{}{"valid": true}))
+			dataSourceTest(t, mock, fmt.Sprintf(`
+data %q "x" {
+  %s
+  %s
+  %s
+}`, tc.typ, ldapConnectionHCL, ldapV320HCL, tc.extra), resource.ComposeTestCheckFunc(
+				resource.TestCheckResourceAttr("data."+tc.typ+".x", "kerberos.0.realm", "EXAMPLE.COM"),
+				func(*terraform.State) error {
+					s := ldapPayload(t, mock, tc.path)
+					urls, _ := s["URLs"].([]interface{})
+					if len(urls) != 2 || urls[1] != "ldaps://dc2.example.com:636" || s["URL"] != "ldap.example.com:389" {
+						return fmt.Errorf("URLs/URL: got %v / %v", s["URLs"], s["URL"])
+					}
+					if s["ServerType"] != float64(2) {
+						return fmt.Errorf("ServerType: got %v", s["ServerType"])
+					}
+					tlsConfig := s["TLSConfig"].(map[string]interface{})
+					for k, want := range map[string]interface{}{
+						"TLS": true, "TLSSkipVerify": true, "TLSCACert": "/data/tls/ldap/ca.pem",
+						"TLSCert": "/data/tls/ldap/cert.pem", "TLSKey": "/data/tls/ldap/key.pem",
+					} {
+						if tlsConfig[k] != want {
+							return fmt.Errorf("TLSConfig.%s: got %v, want %v", k, tlsConfig[k], want)
+						}
+					}
+					kerberos, _ := s["Kerberos"].(map[string]interface{})
+					for k, want := range map[string]interface{}{
+						"Realm": "EXAMPLE.COM", "Service": "ldap", "Username": "portainer", "Password": "krb-secret", "Configuration": "[libdefaults]",
+					} {
+						if kerberos[k] != want {
+							return fmt.Errorf("Kerberos.%s: got %v, want %v", k, kerberos[k], want)
+						}
+					}
+					return nil
+				},
+			))
+		})
+	}
+}
+
+// TestLDAPDataSources_V320SettingsOmittedWhenUnset: a configuration without
+// the v3.2.0 arguments sends what it always did, and asks nothing about the
+// server's edition.
+func TestLDAPDataSources_V320SettingsOmittedWhenUnset(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	mock.On("POST", "/ldap/check", RespondString(http.StatusNoContent, "", ""))
+	dataSourceTest(t, mock, fmt.Sprintf(`data "portainer_ldap_check" "c" {%s
+}`, ldapConnectionHCL), func(*terraform.State) error {
+		s := ldapPayload(t, mock, "/ldap/check")
+		for _, key := range []string{"URLs", "ServerType", "Kerberos"} {
+			if _, ok := s[key]; ok {
+				return fmt.Errorf("%s must be omitted when unset, got %v", key, s[key])
+			}
+		}
+		if tlsConfig := s["TLSConfig"].(map[string]interface{}); len(tlsConfig) != 1 {
+			return fmt.Errorf("TLSConfig must only carry TLSSkipVerify, got %v", tlsConfig)
+		}
+		if mock.FindRequest("GET", "/system/version") != nil {
+			return fmt.Errorf("the edition must not be asked for without Business Edition arguments")
+		}
+		return nil
+	})
+}
+
+// TestLDAPDataSources_BusinessEditionArgsOnCE: Community Edition ignores
+// URLs, ServerType and Kerberos, so they are refused before the request.
+func TestLDAPDataSources_BusinessEditionArgsOnCE(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	mock.On("GET", "/system/version", RespondJSON(http.StatusOK, map[string]string{"ServerVersion": "2.39.0", "ServerEdition": "CE"}))
+	mock.On("POST", "/ldap/users", RespondJSON(http.StatusOK, []interface{}{}))
+	dataSourceErrorTest(t, mock, `
+data "portainer_ldap_users" "u" {
+  url         = "ldap.example.com:389"
+  server_type = 1
+  kerberos {
+    realm = "EXAMPLE.COM"
+  }
+}`, `server_type, kerberos require Portainer Business Edition`)
+	if mock.FindRequest("POST", "/ldap/users") != nil {
+		t.Fatal("the search must not be sent to a Community Edition server")
+	}
+}

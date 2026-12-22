@@ -13,11 +13,7 @@ The `portainer_sshkeygen` ephemeral resource has Portainer generate an SSH key p
 
 ## Example Usage
 
-```hcl
-ephemeral "portainer_sshkeygen" "deploy" {}
-
-# e.g. hand the private key to a write-only attribute for this run only
-```
+{{ codefile "hcl" "examples/ephemeral-resources/portainer_sshkeygen/ephemeral-resource.tf" }}
 
 ## Lifecycle & Behavior
 

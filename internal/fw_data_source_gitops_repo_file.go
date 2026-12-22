@@ -26,6 +26,8 @@ type gitopsRepoFileModel struct {
 	Username        types.String `tfsdk:"username"`
 	Password        types.String `tfsdk:"password"`
 	GitCredentialID types.Int64  `tfsdk:"git_credential_id"`
+	SourceID        types.Int64  `tfsdk:"source_id"`
+	StackID         types.Int64  `tfsdk:"stack_id"`
 	TLSSkipVerify   types.Bool   `tfsdk:"tls_skip_verify"`
 	FileContent     types.String `tfsdk:"file_content"`
 }
@@ -63,6 +65,8 @@ func (d *gitopsRepoFileDataSource) Schema(_ context.Context, _ datasource.Schema
 				Optional:    true,
 				Description: "Git credential ID for authentication",
 			},
+			"source_id": gitopsDSSourceIDAttribute("Portainer 2.45 or later"),
+			"stack_id":  gitopsDSStackIDAttribute(),
 			"tls_skip_verify": schema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
@@ -110,6 +114,15 @@ func (d *gitopsRepoFileDataSource) Read(ctx context.Context, req datasource.Read
 	}
 	if data.TLSSkipVerify.ValueBool() {
 		payload["TLSSkipVerify"] = true
+	}
+	gitopsDSSourceAndStack(payload, data.SourceID, data.StackID)
+	if _, ok := gitopsDSInt(data.StackID); ok {
+		// Community Edition has the preview endpoint but not stackId, and
+		// would preview the inline repository instead without an error.
+		if err := environmentCheckBusinessEdition(ctx, client, []string{"stack_id"}); err != nil {
+			gitopsDSAddError(&resp.Diagnostics, err)
+			return
+		}
 	}
 
 	var result struct {

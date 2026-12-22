@@ -308,6 +308,7 @@ func TestAccD2KEnvironmentResource(t *testing.T) {
 		t.Skip("D2K needs Portainer Business Edition 3.0 (PORTAINER_ACC_BE=1) and a Kubernetes Edge Agent environment (PORTAINER_ACC_K8S_ENV_ID)")
 	}
 	accPreCheck(t)
+	accRequireVersion(t, "3.0.0", "D2K")
 	config := accProvider() + `resource "portainer_d2k_environment" "d" {
   parent_environment_id = ` + os.Getenv("PORTAINER_ACC_K8S_ENV_ID") + `
   name                  = "acc-d2k"

@@ -7,13 +7,10 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var newDockerImageDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_docker_image",
-	schema:     dsDockerImageSchema,
-	read:       dsDockerImageRead,
-})
+var newDockerImageDataSource = newModelDataSource("docker_image", dsDockerImageSchema, dsDockerImageRead)
 
 func dsDockerImageSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -25,9 +22,18 @@ func dsDockerImageSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsDockerImageRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	endpointID := dkInt(d, "endpoint_id")
-	name := dkString(d, "name")
+// dsDockerLookupModel is the model of the data sources that look a Docker
+// object up by name and only report its ID (docker_config, docker_secret,
+// docker_image).
+type dsDockerLookupModel struct {
+	ID         types.String `tfsdk:"id"`
+	EndpointID types.Int64  `tfsdk:"endpoint_id"`
+	Name       types.String `tfsdk:"name"`
+}
+
+func dsDockerImageRead(ctx context.Context, client *APIClient, m *dsDockerLookupModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	name := m.Name.ValueString()
 
 	// Ensure name has a tag if it doesn't
 	searchName := name
@@ -47,7 +53,7 @@ func dsDockerImageRead(ctx context.Context, d *dkBag, client *APIClient) error {
 	for _, img := range images {
 		for _, tag := range img.RepoTags {
 			if tag == searchName || tag == name {
-				d.SetID(img.ID)
+				m.ID = idValue(img.ID)
 				return nil
 			}
 		}

@@ -15,24 +15,11 @@ The `portainer_edge_job` list resource lists the Portainer Edge jobs for `terraf
 
 ### List everything (`main.tfquery.hcl`)
 
-```hcl
-list "portainer_edge_job" "all" {
-  provider = portainer
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_edge_job/list-resource.tfquery.hcl" }}
 
 ### Filter and include the full resource
 
-```hcl
-list "portainer_edge_job" "selected" {
-  provider         = portainer
-  include_resource = true
-
-  config {
-    name = "cleanup"
-  }
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_edge_job/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
 
 ```shell
 terraform query

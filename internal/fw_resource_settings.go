@@ -69,9 +69,12 @@ type settingsUpdateRequest struct {
 	ForceSecureCookies        *bool `json:"ForceSecureCookies,omitempty"`
 	// The Business Edition settings below are only sent when configured, so
 	// a configuration without them sends what it always did.
-	CustomLoginBanner *string                   `json:"CustomLoginBanner,omitempty"`
-	AutoPatchSettings *settingsAutoPatchPayload `json:"AutoPatchSettings,omitempty"`
-	Edge              *settingsEdgePayload      `json:"Edge,omitempty"`
+	CustomLoginBanner *string `json:"CustomLoginBanner,omitempty"`
+	// GlobalDeploymentOptions shadows SettingsPayload's: see
+	// settingsGlobalOptsPayload.
+	GlobalDeploymentOptions *settingsGlobalOptsPayload `json:"globalDeploymentOptions,omitempty"`
+	AutoPatchSettings       *settingsAutoPatchPayload  `json:"AutoPatchSettings,omitempty"`
+	Edge                    *settingsEdgePayload       `json:"Edge,omitempty"`
 	// The OIDC provider settings (Business Edition 3.1+) are top-level
 	// fields of PUT /settings; GET returns them in OIDCProviderSettings.
 	OIDCProviderPublicURL                    *string `json:"OIDCProviderPublicURL,omitempty"`
@@ -147,6 +150,27 @@ type LabelPair struct {
 
 type GlobalDeploymentOpts struct {
 	HideStacksFunctionality bool `json:"hideStacksFunctionality,omitempty"`
+	// Business Edition only; read back, never sent from here (see
+	// settingsGlobalOptsPayload).
+	HideAddWithForm           bool  `json:"hideAddWithForm,omitempty"`
+	HideFileUpload            bool  `json:"hideFileUpload,omitempty"`
+	HideWebEditor             bool  `json:"hideWebEditor,omitempty"`
+	MinApplicationNoteLength  int64 `json:"minApplicationNoteLength,omitempty"`
+	PerEnvOverride            bool  `json:"perEnvOverride,omitempty"`
+	RequireNoteOnApplications bool  `json:"requireNoteOnApplications,omitempty"`
+}
+
+// settingsGlobalOptsPayload is the globalDeploymentOptions of PUT /settings.
+// Portainer replaces the whole object, so the request carries every option:
+// the configured ones from the plan, the others as Portainer reports them.
+type settingsGlobalOptsPayload struct {
+	HideStacksFunctionality   *bool  `json:"hideStacksFunctionality,omitempty"`
+	HideAddWithForm           *bool  `json:"hideAddWithForm,omitempty"`
+	HideFileUpload            *bool  `json:"hideFileUpload,omitempty"`
+	HideWebEditor             *bool  `json:"hideWebEditor,omitempty"`
+	MinApplicationNoteLength  *int64 `json:"minApplicationNoteLength,omitempty"`
+	PerEnvOverride            *bool  `json:"perEnvOverride,omitempty"`
+	RequireNoteOnApplications *bool  `json:"requireNoteOnApplications,omitempty"`
 }
 
 type InternalAuthSettings struct {
@@ -312,7 +336,29 @@ type settingsLabelModel struct {
 }
 
 type settingsGlobalOptsModel struct {
-	HideStacksFunctionality types.Bool `tfsdk:"hide_stacks_functionality"`
+	HideStacksFunctionality   types.Bool  `tfsdk:"hide_stacks_functionality"`
+	HideAddWithForm           types.Bool  `tfsdk:"hide_add_with_form"`
+	HideFileUpload            types.Bool  `tfsdk:"hide_file_upload"`
+	HideWebEditor             types.Bool  `tfsdk:"hide_web_editor"`
+	MinApplicationNoteLength  types.Int64 `tfsdk:"min_application_note_length"`
+	PerEnvOverride            types.Bool  `tfsdk:"per_env_override"`
+	RequireNoteOnApplications types.Bool  `tfsdk:"require_note_on_applications"`
+}
+
+// settingsGlobalOptsBE are the Business Edition options of
+// global_deployment_options.
+var settingsGlobalOptsBE = []string{"hide_add_with_form", "hide_file_upload", "hide_web_editor", "min_application_note_length", "per_env_override", "require_note_on_applications"}
+
+func settingsGlobalOptsFromAPI(g *GlobalDeploymentOpts) settingsGlobalOptsModel {
+	return settingsGlobalOptsModel{
+		HideStacksFunctionality:   types.BoolValue(g.HideStacksFunctionality),
+		HideAddWithForm:           types.BoolValue(g.HideAddWithForm),
+		HideFileUpload:            types.BoolValue(g.HideFileUpload),
+		HideWebEditor:             types.BoolValue(g.HideWebEditor),
+		MinApplicationNoteLength:  types.Int64Value(g.MinApplicationNoteLength),
+		PerEnvOverride:            types.BoolValue(g.PerEnvOverride),
+		RequireNoteOnApplications: types.BoolValue(g.RequireNoteOnApplications),
+	}
 }
 
 type settingsInternalAuthModel struct {
@@ -499,7 +545,13 @@ func (r *settingsResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Description: "Global deployment options applied across environments.",
 				Validators:  maxOne(),
 				NestedObject: schema.NestedBlockObject{Attributes: map[string]schema.Attribute{
-					"hide_stacks_functionality": ocBool("Whether the stacks functionality is hidden from non-admin users."),
+					"hide_stacks_functionality":    ocBool("Whether the stacks functionality is hidden from non-admin users."),
+					"hide_add_with_form":           ocBool("Whether the manual deployment forms are hidden, to encourage deployment as code. Business Edition only. Sent only when set."),
+					"hide_file_upload":             ocBool("Whether the file upload option is hidden in the remaining deployment forms. Business Edition only. Sent only when set."),
+					"hide_web_editor":              ocBool("Whether the web editor is hidden in the remaining deployment forms. Business Edition only. Sent only when set."),
+					"min_application_note_length":  ocInt("Minimum length of the note required on applications when `require_note_on_applications` is set. Business Edition only. Sent only when set."),
+					"per_env_override":             ocBool("Whether environments may override these options. Business Edition only. Sent only when set."),
+					"require_note_on_applications": ocBool("Whether a note is mandatory when deploying an application. Business Edition only. Sent only when set."),
 				}},
 			},
 			"internal_auth_settings": schema.ListNestedBlock{
@@ -874,11 +926,6 @@ func (r *settingsResource) payload(ctx context.Context, config tfsdk.Config, m *
 		labels = append(labels, LabelPair{Name: l.Name.ValueString(), Value: l.Value.ValueString()})
 	}
 
-	var globalOpts *GlobalDeploymentOpts
-	if len(m.GlobalDeploymentOptions) > 0 {
-		globalOpts = &GlobalDeploymentOpts{HideStacksFunctionality: m.GlobalDeploymentOptions[0].HideStacksFunctionality.ValueBool()}
-	}
-
 	request := settingsUpdateRequest{
 		SettingsPayload: SettingsPayload{
 			EdgePortainerURL:          m.EdgePortainerURL.ValueString(),
@@ -896,7 +943,6 @@ func (r *settingsResource) payload(ctx context.Context, config tfsdk.Config, m *
 			TrustOnFirstConnect:       m.TrustOnFirstConnect.ValueBool(),
 			EdgeAgentCheckinInterval:  int(m.EdgeAgentCheckinInterval.ValueInt64()),
 			BlackListedLabels:         labels,
-			GlobalDeploymentOptions:   globalOpts,
 			InternalAuthSettings:      internalAuth,
 			OAuthSettings:             oauth,
 			LDAPSettings:              ldap,
@@ -910,6 +956,64 @@ func (r *settingsResource) payload(ctx context.Context, config tfsdk.Config, m *
 		ForceSecureCookies:        settingsConfiguredBool(ctx, config, "force_secure_cookies", diags),
 	}
 	settingsEditionPayload(ctx, config, m, &request, diags)
+	request.GlobalDeploymentOptions = r.globalOptsPayload(ctx, config, m, diags)
+	return request
+}
+
+// globalOptsPayload is the globalDeploymentOptions of PUT /settings, nil when
+// the block is not set. Portainer replaces the whole object, so the options
+// the configuration leaves out are sent as Portainer reports them (one GET
+// first), never as zero values that would reset them.
+func (r *settingsResource) globalOptsPayload(ctx context.Context, config tfsdk.Config, m *settingsModel, diags *diag.Diagnostics) *settingsGlobalOptsPayload {
+	if len(m.GlobalDeploymentOptions) == 0 {
+		return nil
+	}
+	var configured []settingsGlobalOptsModel
+	diags.Append(config.GetAttribute(ctx, path.Root("global_deployment_options"), &configured)...)
+	if diags.HasError() {
+		return nil
+	}
+	var be []string
+	if len(configured) > 0 {
+		c := configured[0]
+		for i, v := range []attr.Value{c.HideAddWithForm, c.HideFileUpload, c.HideWebEditor, c.MinApplicationNoteLength, c.PerEnvOverride, c.RequireNoteOnApplications} {
+			if !v.IsNull() {
+				be = append(be, "global_deployment_options."+settingsGlobalOptsBE[i])
+			}
+		}
+	}
+	// Community Edition would ignore them silently.
+	if err := environmentCheckBusinessEdition(ctx, r.client, be); err != nil {
+		diags.AddError("Unsupported settings", err.Error())
+		return nil
+	}
+
+	g := m.GlobalDeploymentOptions[0]
+	request := &settingsGlobalOptsPayload{}
+	var current struct {
+		GlobalDeploymentOptions *settingsGlobalOptsPayload `json:"GlobalDeploymentOptions"`
+	}
+	if err := doJSON(ctx, r.client, http.MethodGet, fmt.Sprintf("%s/settings", r.client.Endpoint), nil, &current); err != nil {
+		diags.AddError("Failed to read current settings", fmt.Sprintf("failed to read current settings: %s", err))
+		return nil
+	}
+	if current.GlobalDeploymentOptions != nil {
+		request = current.GlobalDeploymentOptions
+	}
+	known := func(v types.Bool, dst **bool) {
+		if p := settingsKnownBool(v); p != nil {
+			*dst = p
+		}
+	}
+	known(g.HideStacksFunctionality, &request.HideStacksFunctionality)
+	known(g.HideAddWithForm, &request.HideAddWithForm)
+	known(g.HideFileUpload, &request.HideFileUpload)
+	known(g.HideWebEditor, &request.HideWebEditor)
+	known(g.PerEnvOverride, &request.PerEnvOverride)
+	known(g.RequireNoteOnApplications, &request.RequireNoteOnApplications)
+	if p := settingsKnownInt64(g.MinApplicationNoteLength); p != nil {
+		request.MinApplicationNoteLength = p
+	}
 	return request
 }
 
@@ -1056,7 +1160,7 @@ func settingsFromAPI(response settingsResponse, prior *settingsModel, mode setti
 	if g := result.GlobalDeploymentOptions; mode.keep(len(prior.GlobalDeploymentOptions), g != nil && g.HideStacksFunctionality) {
 		m.GlobalDeploymentOptions = prior.GlobalDeploymentOptions
 		if result.GlobalDeploymentOptions != nil {
-			m.GlobalDeploymentOptions = []settingsGlobalOptsModel{{HideStacksFunctionality: types.BoolValue(result.GlobalDeploymentOptions.HideStacksFunctionality)}}
+			m.GlobalDeploymentOptions = []settingsGlobalOptsModel{settingsGlobalOptsFromAPI(result.GlobalDeploymentOptions)}
 		}
 	}
 	if m.InternalAuthSettings == nil {
@@ -1124,7 +1228,7 @@ func settingsFromAPI(response settingsResponse, prior *settingsModel, mode setti
 			AnonymousMode:       types.BoolValue(l.AnonymousMode),
 			AutoCreateUsers:     types.BoolValue(l.AutoCreateUsers),
 			Password:            types.StringValue(p.Password.ValueString()),
-			ReaderDN:            types.StringValue(l.ReaderDN),
+			ReaderDN:            settingsLDAPReaderDN(l, p.ReaderDN),
 			StartTLS:            types.BoolValue(l.StartTLS),
 			URL:                 types.StringValue(l.URL),
 			SearchSettings:      []settingsLDAPSearchModel{},
@@ -1298,4 +1402,15 @@ func (r *settingsResource) Delete(_ context.Context, _ resource.DeleteRequest, _
 
 func (r *settingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// settingsLDAPReaderDN is the reader DN to keep in state. Portainer 3.2 drops
+// the reader DN of an anonymous bind, which does not use it; keeping the
+// configured one avoids a change on every plan for a configuration that sets
+// both.
+func settingsLDAPReaderDN(l *LDAPSettings, prior types.String) types.String {
+	if l.AnonymousMode && l.ReaderDN == "" && !prior.IsNull() && !prior.IsUnknown() {
+		return prior
+	}
+	return types.StringValue(l.ReaderDN)
 }

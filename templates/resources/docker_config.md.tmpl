@@ -14,25 +14,7 @@ Configs are immutable, and any change will cause them to be re-created.
 
 ## 📘 Example Usage
 
-```hcl
-resource "portainer_docker_config" "example_config" {
-  endpoint_id = 1
-  name        = "server.conf"
-  data        = base64encode("THIS IS NOT A REAL CERTIFICATE\n")
-
-  labels = {
-    property1 = "string"
-    property2 = "string"
-    foo       = "bar"
-  }
-
-  templating = {
-    name     = "some-driver"
-    OptionA  = "value for driver-specific option A"
-    OptionB  = "value for driver-specific option B"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_docker_config/resource.tf" }}
 
 ## Lifecycle & Behavior
 Updating them (changing `data, labels`, etc.) will **force recreation**.
@@ -56,23 +38,13 @@ Use `terraform destroy` to remove the config.
 
 Docker configs can be imported using a composite ID in the form `<endpoint_id>:<config_id>`, where `<endpoint_id>` is the numeric ID of the Portainer environment and `<config_id>` is the Docker Swarm config ID (a string). The format from before v3.0.0, `<endpoint_id>-<config_id>`, is still accepted.
 
-```shell
-terraform import portainer_docker_config.example 1:abc123
-```
+{{ codefile "shell" "examples/resources/portainer_docker_config/import.sh" }}
 
 ### Import by identity
 
 Terraform 1.12 and later can also import by resource identity: the environment ID as `endpoint_id` and the Docker Swarm config ID as `id` in an `import` block. The ID string above keeps working.
 
-```hcl
-import {
-  to       = portainer_docker_config.example
-  identity = {
-    endpoint_id = 1
-    id          = "abc123"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_docker_config/import-by-identity.tf" }}
 
 The config data is not read back, so the plan after an import shows `data` as a change, as with an import by ID.
 

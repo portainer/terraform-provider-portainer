@@ -142,3 +142,18 @@ terraform import portainer_alerting_rule.high_cpu <rule-id>
 ```
 
 An imported rule has `created = false`: destroying the resource leaves the rule in Portainer.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the rule ID as `id` in an `import` block. The ID string above keeps working.
+
+```hcl
+import {
+  to = portainer_alerting_rule.example
+  identity = {
+    id = "7"
+  }
+}
+```
+
+`terraform query` (Terraform 1.14+) with the [`portainer_alerting_rule` list resource](../list-resources/alerting_rule.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

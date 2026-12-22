@@ -17,20 +17,7 @@ The `portainer_addon_catalog_refresh` action drops Portainer's cached addon cata
 
 ### Run it from a lifecycle `action_trigger`
 
-```hcl
-action "portainer_addon_catalog_refresh" "now" {}
-
-resource "portainer_settings" "this" {
-  # ... (addon catalog URL)
-
-  lifecycle {
-    action_trigger {
-      events  = [after_update]
-      actions = [action.portainer_addon_catalog_refresh.now]
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_addon_catalog_refresh/action.tf" }}
 
 ### Run it on demand
 

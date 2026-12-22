@@ -11,19 +11,7 @@ Reads live pod resource usage from metrics-server, for one namespace or a single
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_pod_metrics" "prod" {
-  environment_id = 1
-  namespace      = "prod"
-}
-
-output "pod_cpu" {
-  value = {
-    for p in data.portainer_kubernetes_pod_metrics.prod.pods :
-    p.name => join(", ", [for c in p.containers : "${c.name}=${c.cpu}"])
-  }
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_pod_metrics/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

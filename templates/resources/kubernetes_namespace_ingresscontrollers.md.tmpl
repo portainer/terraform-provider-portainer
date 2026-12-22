@@ -10,21 +10,7 @@ description: |-
 The `portainer_kubernetes_namespace_ingresscontrollers` resource allows you to manage (block/unblock) ingress controllers per namespace in a Kubernetes environment within Portainer.
 
 ## Example Usage
-```hcl
-resource "portainer_kubernetes_namespace_ingresscontrollers" "test" {
-  environment_id = 1
-  namespace      = "default"
-
-  controllers {
-    name         = "nginx"
-    class_name   = "nginx"
-    type         = "nginx"
-    availability = true
-    used         = true
-    new          = false
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_namespace_ingresscontrollers/resource.tf" }}
 
 ## Lifecycle & Behavior
 - This resource updates ingress controller configurations via the Portainer API.
@@ -40,6 +26,12 @@ resource "portainer_kubernetes_namespace_ingresscontrollers" "test" {
 
 Namespace ingress controller settings can be imported using `environment_id:namespace`:
 
-```shell
-terraform import portainer_kubernetes_namespace_ingresscontrollers.example 4:default
-```
+{{ codefile "shell" "examples/resources/portainer_kubernetes_namespace_ingresscontrollers/import.sh" }}
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `environment_id` and `namespace`, the parts of the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_namespace_ingresscontrollers/import-by-identity.tf" }}
+
+There is no list resource: every namespace has exactly one of these settings. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

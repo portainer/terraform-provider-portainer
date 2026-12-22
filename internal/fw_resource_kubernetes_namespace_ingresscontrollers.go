@@ -86,9 +86,11 @@ func (r *kubernetesNamespaceIngressControllersResource) Create(ctx context.Conte
 	}
 	k8sfwSetApplied(ctx, k8sfwSchemaOf(ctx, r), &resp.State, data, plan, &resp.Diagnostics)
 	k8sfwMark(ctx, resp.Private, &resp.Diagnostics)
+	kubernetesNamespaceIngressControllersIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics)
 }
 
 func (r *kubernetesNamespaceIngressControllersResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	kubernetesNamespaceIngressControllersIdentity.setFromState(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	data, prior := k8sfwData(ctx, req.State, &resp.Diagnostics)
 	fromSDK := k8sfwFromSDK(ctx, req.Private, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
@@ -119,6 +121,7 @@ func (r *kubernetesNamespaceIngressControllersResource) Update(ctx context.Conte
 	}
 	k8sfwSetApplied(ctx, k8sfwSchemaOf(ctx, r), &resp.State, data, plan, &resp.Diagnostics)
 	k8sfwMark(ctx, resp.Private, &resp.Diagnostics)
+	kubernetesNamespaceIngressControllersIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics)
 }
 
 // Delete makes the controllers available in the namespace again, which is
@@ -137,8 +140,10 @@ func (r *kubernetesNamespaceIngressControllersResource) Delete(ctx context.Conte
 	}
 }
 
-// ImportState takes "<environment_id>:<namespace>".
+// ImportState takes "<environment_id>:<namespace>", or the identity
+// { environment_id, namespace }.
 func (r *kubernetesNamespaceIngressControllersResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	req.ID = kubernetesNamespaceIngressControllersIdentity.importID(ctx, req, &resp.Diagnostics)
 	const format = "<environment_id>:<namespace>"
 	parts, err := importIDParts(req.ID, ":", 2, format)
 	if err != nil {

@@ -13,33 +13,10 @@ The `portainer_gitops_source_connection` data source asks Portainer to test whet
 
 ### Validate credentials before creating a source
 
-```hcl
-data "portainer_gitops_source_connection" "check" {
-  url             = "https://github.com/acme/infra.git"
-  username        = "ci-bot"
-  password        = var.git_token
-  fail_on_error   = true
-}
-
-resource "portainer_gitops_source" "infra" {
-  depends_on = [data.portainer_gitops_source_connection.check]
-
-  url      = "https://github.com/acme/infra.git"
-  username = "ci-bot"
-  password = var.git_token
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_gitops_source_connection/data-source.tf" }}
 
 ### Re-test a stored source
 
-```hcl
-data "portainer_gitops_source_connection" "infra" {
-  source_id = portainer_gitops_source.infra.id
-}
-
-output "infra_reachable" {
-  value = data.portainer_gitops_source_connection.infra.success
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_gitops_source_connection/data-source-re-test-a-stored-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

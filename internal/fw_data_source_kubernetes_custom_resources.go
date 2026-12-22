@@ -33,35 +33,30 @@ func newKubernetesCustomResourceDefinitionsDataSource() datasource.DataSource {
 				k8sDSField{"release_version", types.StringType, "Version of the Helm release that installed the definition."},
 			),
 		},
-	}, nil, kubernetesCustomResourceDefinitionsRead)
+	}, kubernetesCustomResourceDefinitionsRead)
 }
 
 // k8sCustomResourceDefinition is the definition shape both the list and the
-// inspect endpoint return.
+// inspect endpoint return, and an entry of the definitions (and
+// portainer_kubernetes_crd's crds) list.
 type k8sCustomResourceDefinition struct {
-	Name             string `json:"name"`
-	Group            string `json:"group"`
-	Scope            string `json:"scope"`
-	CreationDate     string `json:"creationDate"`
-	ReleaseName      string `json:"releaseName"`
-	ReleaseNamespace string `json:"releaseNamespace"`
-	ReleaseVersion   string `json:"releaseVersion"`
+	Name             string `json:"name" tfsdk:"name"`
+	Group            string `json:"group" tfsdk:"group"`
+	Scope            string `json:"scope" tfsdk:"scope"`
+	CreationDate     string `json:"creationDate" tfsdk:"creation_date"`
+	ReleaseName      string `json:"releaseName" tfsdk:"release_name"`
+	ReleaseNamespace string `json:"releaseNamespace" tfsdk:"release_namespace"`
+	ReleaseVersion   string `json:"releaseVersion" tfsdk:"release_version"`
 }
 
-func (c k8sCustomResourceDefinition) fields() map[string]interface{} {
-	return map[string]interface{}{
-		"name":              c.Name,
-		"group":             c.Group,
-		"scope":             c.Scope,
-		"creation_date":     c.CreationDate,
-		"release_name":      c.ReleaseName,
-		"release_namespace": c.ReleaseNamespace,
-		"release_version":   c.ReleaseVersion,
-	}
+type kubernetesCRDsDSModel struct {
+	ID          types.String                  `tfsdk:"id"`
+	EndpointID  types.Int64                   `tfsdk:"endpoint_id"`
+	Definitions []k8sCustomResourceDefinition `tfsdk:"definitions"`
 }
 
-func kubernetesCustomResourceDefinitionsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
+func kubernetesCustomResourceDefinitionsRead(ctx context.Context, client *APIClient, m *kubernetesCRDsDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
 
 	var definitions []k8sCustomResourceDefinition
 	listURL := fmt.Sprintf("%s/kubernetes/%d/customresourcedefinitions", client.Endpoint, endpointID)
@@ -69,15 +64,8 @@ func kubernetesCustomResourceDefinitionsRead(ctx context.Context, client *APICli
 		return fmt.Errorf("failed to list the custom resource definitions of environment %d: %w", endpointID, err)
 	}
 
-	entries := make([]interface{}, 0, len(definitions))
-	for _, definition := range definitions {
-		entries = append(entries, definition.fields())
-	}
-
-	if err := d.SetFields(map[string]interface{}{"definitions": entries}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-crds-%d", endpointID))
+	m.Definitions = k8sDSList(definitions)
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-crds-%d", endpointID))
 	return nil
 }
 
@@ -94,12 +82,24 @@ func newKubernetesCustomResourceDefinitionDataSource() datasource.DataSource {
 			"release_namespace": k8sDSComputedString("Namespace of the Helm release that installed the definition."),
 			"release_version":   k8sDSComputedString("Version of the Helm release that installed the definition."),
 		},
-	}, nil, kubernetesCustomResourceDefinitionRead)
+	}, kubernetesCustomResourceDefinitionRead)
 }
 
-func kubernetesCustomResourceDefinitionRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
-	name := d.Get("name").(string)
+type kubernetesCRDDetailDSModel struct {
+	ID               types.String `tfsdk:"id"`
+	EndpointID       types.Int64  `tfsdk:"endpoint_id"`
+	Name             types.String `tfsdk:"name"`
+	Group            types.String `tfsdk:"group"`
+	Scope            types.String `tfsdk:"scope"`
+	CreationDate     types.String `tfsdk:"creation_date"`
+	ReleaseName      types.String `tfsdk:"release_name"`
+	ReleaseNamespace types.String `tfsdk:"release_namespace"`
+	ReleaseVersion   types.String `tfsdk:"release_version"`
+}
+
+func kubernetesCustomResourceDefinitionRead(ctx context.Context, client *APIClient, m *kubernetesCRDDetailDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	name := m.Name.ValueString()
 
 	var definition k8sCustomResourceDefinition
 	inspectURL := fmt.Sprintf("%s/kubernetes/%d/customresourcedefinitions/%s",
@@ -108,14 +108,15 @@ func kubernetesCustomResourceDefinitionRead(ctx context.Context, client *APIClie
 		return fmt.Errorf("failed to read custom resource definition %s: %w", name, err)
 	}
 
-	fields := definition.fields()
 	// The name is an argument here, so it is not written back from a response
 	// that may spell it differently.
-	delete(fields, "name")
-	if err := d.SetFields(fields); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-crd-%d-%s", endpointID, name))
+	m.Group = types.StringValue(definition.Group)
+	m.Scope = types.StringValue(definition.Scope)
+	m.CreationDate = types.StringValue(definition.CreationDate)
+	m.ReleaseName = types.StringValue(definition.ReleaseName)
+	m.ReleaseNamespace = types.StringValue(definition.ReleaseNamespace)
+	m.ReleaseVersion = types.StringValue(definition.ReleaseVersion)
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-crd-%d-%s", endpointID, name))
 	return nil
 }
 
@@ -133,41 +134,37 @@ func newKubernetesCustomResourcesDataSource() datasource.DataSource {
 				k8sDSField{"creation_date", types.StringType, "When the resource was created."},
 			),
 		},
-	}, nil, kubernetesCustomResourcesRead)
+	}, kubernetesCustomResourcesRead)
 }
 
-func kubernetesCustomResourcesRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
-	definition := d.Get("definition").(string)
+type kubernetesCustomResourcesDSModel struct {
+	ID         types.String                      `tfsdk:"id"`
+	EndpointID types.Int64                       `tfsdk:"endpoint_id"`
+	Definition types.String                      `tfsdk:"definition"`
+	Resources  []kubernetesCustomResourceDSEntry `tfsdk:"resources"`
+}
 
-	var resources []struct {
-		Name           string `json:"name"`
-		Namespace      string `json:"namespace"`
-		DefinitionName string `json:"definitionName"`
-		UID            string `json:"uid"`
-		CreationDate   string `json:"creationDate"`
-	}
+type kubernetesCustomResourceDSEntry struct {
+	Name           string `json:"name" tfsdk:"name"`
+	Namespace      string `json:"namespace" tfsdk:"namespace"`
+	DefinitionName string `json:"definitionName" tfsdk:"definition_name"`
+	UID            string `json:"uid" tfsdk:"uid"`
+	CreationDate   string `json:"creationDate" tfsdk:"creation_date"`
+}
+
+func kubernetesCustomResourcesRead(ctx context.Context, client *APIClient, m *kubernetesCustomResourcesDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	definition := m.Definition.ValueString()
+
+	var resources []kubernetesCustomResourceDSEntry
 	listURL := fmt.Sprintf("%s/kubernetes/%d/customresources?definition=%s",
 		client.Endpoint, endpointID, url.QueryEscape(definition))
 	if err := doJSON(ctx, client, http.MethodGet, listURL, nil, &resources); err != nil {
 		return fmt.Errorf("failed to list the custom resources of definition %s: %w", definition, err)
 	}
 
-	entries := make([]interface{}, 0, len(resources))
-	for _, resource := range resources {
-		entries = append(entries, map[string]interface{}{
-			"name":            resource.Name,
-			"namespace":       resource.Namespace,
-			"definition_name": resource.DefinitionName,
-			"uid":             resource.UID,
-			"creation_date":   resource.CreationDate,
-		})
-	}
-
-	if err := d.SetFields(map[string]interface{}{"resources": entries}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-custom-resources-%d-%s", endpointID, definition))
+	m.Resources = k8sDSList(resources)
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-custom-resources-%d-%s", endpointID, definition))
 	return nil
 }
 
@@ -184,14 +181,23 @@ func newKubernetesCustomResourceDataSource() datasource.DataSource {
 			// Computed attributes
 			"manifest": k8sDSComputedString("The resource as Portainer returns it, encoded as JSON. Decode it with `jsondecode()` to read individual fields."),
 		},
-	}, nil, kubernetesCustomResourceRead)
+	}, kubernetesCustomResourceRead)
 }
 
-func kubernetesCustomResourceRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
-	definition := d.Get("definition").(string)
-	name := d.Get("name").(string)
-	namespace := d.Get("namespace").(string)
+type kubernetesCustomResourceDSModel struct {
+	ID         types.String `tfsdk:"id"`
+	EndpointID types.Int64  `tfsdk:"endpoint_id"`
+	Definition types.String `tfsdk:"definition"`
+	Name       types.String `tfsdk:"name"`
+	Namespace  types.String `tfsdk:"namespace"`
+	Manifest   types.String `tfsdk:"manifest"`
+}
+
+func kubernetesCustomResourceRead(ctx context.Context, client *APIClient, m *kubernetesCustomResourceDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	definition := m.Definition.ValueString()
+	name := m.Name.ValueString()
+	namespace := m.Namespace.ValueString()
 
 	resourceURL := fmt.Sprintf("%s/kubernetes/%d/customresources/%s",
 		client.Endpoint, endpointID, url.PathEscape(name))
@@ -208,10 +214,8 @@ func kubernetesCustomResourceRead(ctx context.Context, client *APIClient, d *k8s
 		return fmt.Errorf("failed to read custom resource %s: %w", name, err)
 	}
 
-	if err := d.SetFields(map[string]interface{}{"manifest": string(body)}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-custom-resource-%d-%s-%s-%s", endpointID, definition, namespace, name))
+	m.Manifest = types.StringValue(string(body))
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-custom-resource-%d-%s-%s-%s", endpointID, definition, namespace, name))
 	return nil
 }
 
@@ -246,21 +250,54 @@ func newKubernetesGPUDataSource() datasource.DataSource {
 				k8sDSField{"gpu_requests", k8sDSIntMap, "GPUs the pod asks for, keyed by resource name."},
 			),
 		},
-	}, nil, kubernetesGPURead)
+	}, kubernetesGPURead)
 }
 
-// gpuQuantities turns the int64 maps Portainer reports into the int maps the
-// schema takes.
-func gpuQuantities(source map[string]int64) map[string]interface{} {
-	quantities := make(map[string]interface{}, len(source))
-	for name, value := range source {
-		quantities[name] = int(value)
+type kubernetesGPUDSModel struct {
+	ID                   types.String                   `tfsdk:"id"`
+	EndpointID           types.Int64                    `tfsdk:"endpoint_id"`
+	GPUNodeCount         types.Int64                    `tfsdk:"gpu_node_count"`
+	DegradedCount        types.Int64                    `tfsdk:"degraded_count"`
+	OperatorDetected     types.Bool                     `tfsdk:"operator_detected"`
+	DevicePluginDetected types.Bool                     `tfsdk:"device_plugin_detected"`
+	TotalCapacity        map[string]int64               `tfsdk:"total_capacity"`
+	TotalAllocatable     map[string]int64               `tfsdk:"total_allocatable"`
+	TotalAllocated       map[string]int64               `tfsdk:"total_allocated"`
+	Nodes                []kubernetesGPUNodeDSModel     `tfsdk:"nodes"`
+	Workloads            []kubernetesGPUWorkloadDSModel `tfsdk:"workloads"`
+}
+
+type kubernetesGPUNodeDSModel struct {
+	Name         string           `tfsdk:"name"`
+	Status       string           `tfsdk:"status"`
+	StatusReason string           `tfsdk:"status_reason"`
+	Capacity     map[string]int64 `tfsdk:"capacity"`
+	Allocatable  map[string]int64 `tfsdk:"allocatable"`
+	Allocated    map[string]int64 `tfsdk:"allocated"`
+}
+
+type kubernetesGPUWorkloadDSModel struct {
+	PodName         string           `tfsdk:"pod_name"`
+	Namespace       string           `tfsdk:"namespace"`
+	NodeName        string           `tfsdk:"node_name"`
+	PodPhase        string           `tfsdk:"pod_phase"`
+	OwnerKind       string           `tfsdk:"owner_kind"`
+	OwnerName       string           `tfsdk:"owner_name"`
+	SchedulingIssue string           `tfsdk:"scheduling_issue"`
+	GPURequests     map[string]int64 `tfsdk:"gpu_requests"`
+}
+
+// gpuQuantities is a GPU quantity map Portainer may leave out: it is stored
+// empty, never null.
+func gpuQuantities(source map[string]int64) map[string]int64 {
+	if source == nil {
+		return map[string]int64{}
 	}
-	return quantities
+	return source
 }
 
-func kubernetesGPURead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
+func kubernetesGPURead(ctx context.Context, client *APIClient, m *kubernetesGPUDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
 
 	var info struct {
 		Summary struct {
@@ -297,40 +334,36 @@ func kubernetesGPURead(ctx context.Context, client *APIClient, d *k8sDSData) err
 		return fmt.Errorf("failed to read the GPU information of environment %d: %w", endpointID, err)
 	}
 
-	nodes := make([]interface{}, 0, len(info.Nodes))
+	nodes := make([]kubernetesGPUNodeDSModel, 0, len(info.Nodes))
 	for _, node := range info.Nodes {
-		nodes = append(nodes, map[string]interface{}{
-			"name": node.Name, "status": node.Status, "status_reason": node.StatusReason,
-			"capacity":    gpuQuantities(node.Capacity),
-			"allocatable": gpuQuantities(node.Allocatable),
-			"allocated":   gpuQuantities(node.Allocated),
+		nodes = append(nodes, kubernetesGPUNodeDSModel{
+			Name: node.Name, Status: node.Status, StatusReason: node.StatusReason,
+			Capacity:    gpuQuantities(node.Capacity),
+			Allocatable: gpuQuantities(node.Allocatable),
+			Allocated:   gpuQuantities(node.Allocated),
 		})
 	}
 
-	workloads := make([]interface{}, 0, len(info.Workloads))
+	workloads := make([]kubernetesGPUWorkloadDSModel, 0, len(info.Workloads))
 	for _, workload := range info.Workloads {
-		workloads = append(workloads, map[string]interface{}{
-			"pod_name": workload.PodName, "namespace": workload.Namespace,
-			"node_name": workload.NodeName, "pod_phase": workload.PodPhase,
-			"owner_kind": workload.OwnerKind, "owner_name": workload.OwnerName,
-			"scheduling_issue": workload.SchedulingIssue,
-			"gpu_requests":     gpuQuantities(workload.GPURequests),
+		workloads = append(workloads, kubernetesGPUWorkloadDSModel{
+			PodName: workload.PodName, Namespace: workload.Namespace,
+			NodeName: workload.NodeName, PodPhase: workload.PodPhase,
+			OwnerKind: workload.OwnerKind, OwnerName: workload.OwnerName,
+			SchedulingIssue: workload.SchedulingIssue,
+			GPURequests:     gpuQuantities(workload.GPURequests),
 		})
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"gpu_node_count":         info.Summary.GPUNodeCount,
-		"degraded_count":         info.Summary.DegradedCount,
-		"operator_detected":      info.Summary.OperatorDetected,
-		"device_plugin_detected": info.Summary.DevicePluginDetected,
-		"total_capacity":         gpuQuantities(info.Summary.TotalCapacity),
-		"total_allocatable":      gpuQuantities(info.Summary.TotalAllocatable),
-		"total_allocated":        gpuQuantities(info.Summary.TotalAllocated),
-		"nodes":                  nodes,
-		"workloads":              workloads,
-	}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-gpu-%d", endpointID))
+	m.GPUNodeCount = types.Int64Value(int64(info.Summary.GPUNodeCount))
+	m.DegradedCount = types.Int64Value(int64(info.Summary.DegradedCount))
+	m.OperatorDetected = types.BoolValue(info.Summary.OperatorDetected)
+	m.DevicePluginDetected = types.BoolValue(info.Summary.DevicePluginDetected)
+	m.TotalCapacity = gpuQuantities(info.Summary.TotalCapacity)
+	m.TotalAllocatable = gpuQuantities(info.Summary.TotalAllocatable)
+	m.TotalAllocated = gpuQuantities(info.Summary.TotalAllocated)
+	m.Nodes = nodes
+	m.Workloads = workloads
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-gpu-%d", endpointID))
 	return nil
 }

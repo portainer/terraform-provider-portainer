@@ -1,0 +1,1 @@
+terraform import portainer_cloud_credentials.example 18

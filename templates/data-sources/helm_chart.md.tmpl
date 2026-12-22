@@ -11,23 +11,7 @@ Reads from a Helm repository through Portainer: the repository index, or a chart
 
 ## Example Usage
 
-```hcl
-# The repository index.
-data "portainer_helm_chart" "repo" {
-  repo = "https://charts.bitnami.com/bitnami"
-}
-
-# A chart's default values, to diff against your own.
-data "portainer_helm_chart" "nginx_values" {
-  repo    = "https://charts.bitnami.com/bitnami"
-  chart   = "nginx"
-  command = "values"
-}
-
-output "nginx_defaults" {
-  value = data.portainer_helm_chart.nginx_values.content
-}
-```
+{{ codefile "hcl" "examples/data_helm_chart/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

@@ -21,7 +21,7 @@ The `portainer_chat` resource allows you to send a query to Portainer’s integr
 ```hcl
 resource "portainer_chat" "test" {
   context        = "environment_aware"
-  environment_id = "Your environment id"
+  environment_id = 1
   message        = "Your text/message"
   model          = "gpt-3.5-turbo"
 }

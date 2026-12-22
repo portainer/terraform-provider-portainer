@@ -13,16 +13,7 @@ Queries resource-scoped logs for an environment over a time window.
 
 ## Example Usage
 
-```hcl
-data "portainer_environment_logs" "errors" {
-  endpoint_id = portainer_environment.prod.id
-  from        = "2026-01-01T00:00:00Z"
-  to          = "2026-01-02T00:00:00Z"
-  namespace   = "apps"
-  severity    = "error"
-  limit       = 100
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_environment_logs/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

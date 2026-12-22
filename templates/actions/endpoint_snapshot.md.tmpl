@@ -15,21 +15,7 @@ The `portainer_endpoint_snapshot` action takes a snapshot of one environment (en
 
 ### Run it from a lifecycle `action_trigger`
 
-```hcl
-action "portainer_endpoint_snapshot" "all" {}
-
-# Refresh Portainer's view of every environment after a stack is deployed.
-resource "portainer_stack" "app" {
-  # ...
-
-  lifecycle {
-    action_trigger {
-      events  = [after_create, after_update]
-      actions = [action.portainer_endpoint_snapshot.all]
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_endpoint_snapshot/action.tf" }}
 
 ### Run it on demand
 

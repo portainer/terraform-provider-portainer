@@ -20,32 +20,13 @@ Supported volume types include:
 ## Example Usage
 
 ### Create Persistent Volume Claim (PVC) from YAML
-```hcl
-resource "portainer_kubernetes_volume" "example_pvc" {
-  endpoint_id = 4
-  namespace   = "default"
-  type        = "persistent-volume-claim"
-  manifest    = file("${path.module}/pvc.yaml")
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_volume/resource.tf" }}
 
 ### Create Persistent Volume Claim (PVC) from YAML
-```hcl
-resource "portainer_kubernetes_volume" "example_pv" {
-  endpoint_id = 4
-  type        = "persistent-volume"
-  manifest    = file("${path.module}/pv.yaml")
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_volume/resource-create-persistent-volume-claim-from-yaml.tf" }}
 
 ### Create Persistent Volume Claim (PVC) from YAML
-```hcl
-resource "portainer_kubernetes_volume" "example_va" {
-  endpoint_id = 4
-  type        = "volume-attachment"
-  manifest    = file("${path.module}/volume-attachment.yaml")
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_volume/resource-create-persistent-volume-claim-from-yaml-2.tf" }}
 
 ## Lifecycle & Behavior
 The Volume is created via the Portainer Kubernetes API.
@@ -78,9 +59,7 @@ terraform destroy
 
 Kubernetes volume resources can be imported using the composite ID `endpointID:namespace:type:name` (namespace is empty for cluster-scoped types like `persistent-volume`):
 
-```shell
-terraform import portainer_kubernetes_volume.example 1:default:persistent-volume-claim:my-pvc
-```
+{{ codefile "shell" "examples/resources/portainer_kubernetes_volume/import.sh" }}
 
 After import, set the `manifest` field in config to match the live object — Read only confirms the volume exists and restores `endpoint_id`/`namespace`/`type`, it does not reconstruct the manifest from the live resource.
 
@@ -88,16 +67,6 @@ After import, set the `manifest` field in config to match the live object — Re
 
 Terraform 1.12 and later can also import by resource identity: `endpoint_id`, `namespace` (left out for `persistent-volume` and `volume-attachment`), `type` and `name`, the parts of the import ID, in an `import` block. The ID string above keeps working.
 
-```hcl
-import {
-  to       = portainer_kubernetes_volume.example
-  identity = {
-    endpoint_id = 1
-    namespace   = "default"
-    type        = "persistent-volume-claim"
-    name        = "my-pvc"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_volume/import-by-identity.tf" }}
 
 As with the ID, `manifest` is not read back by the import. `terraform query` (Terraform 1.14+) with the [`portainer_kubernetes_volume` list resource](../list-resources/kubernetes_volume.md) finds the objects to import and, with `include_resource = true`, fills `manifest` from the live object, so `terraform query -generate-config-out=generated.tf` writes a usable configuration. The identity is stored in the state from v3.1.0 on and follows an in-place rename or namespace change; state written by v3.0.0 gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

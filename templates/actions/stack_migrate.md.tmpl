@@ -15,26 +15,7 @@ The `portainer_stack_migrate` action migrates a stack from one environment (endp
 
 ### Run it from a lifecycle `action_trigger`
 
-```hcl
-action "portainer_stack_migrate" "to_prod" {
-  config {
-    stack_id           = 7
-    target_endpoint_id = 2
-  }
-}
-
-resource "terraform_data" "promotion" {
-  input = var.promote
-
-  lifecycle {
-    action_trigger {
-      events    = [after_update]
-      condition = var.promote
-      actions   = [action.portainer_stack_migrate.to_prod]
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_stack_migrate/action.tf" }}
 
 ### Run it on demand
 

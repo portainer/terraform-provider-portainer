@@ -12,13 +12,7 @@ The `portainer_endpoint_service_update` resource allows you to force an update o
 > **See also:** the [`portainer_endpoint_service_update` action](../actions/endpoint_service_update.md) (Terraform >= 1.14) runs the same operation on demand or from a lifecycle `action_trigger`, without a resource in state.
 
 ## Example Usage
-```hcl
-resource "portainer_endpoint_service_update" "force_update_some_service" {
-  endpoint_id   = 1
-  service_name  = "my-name_service"
-  pull_image    = true
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_endpoint_service_update/resource.tf" }}
 
 ## Lifecycle & Behavior
 - This resource triggers a one-time force update of a Docker service on the given endpoint.

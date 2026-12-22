@@ -82,6 +82,10 @@ func newFakePortainerSettings(m *MockServer, initial map[string]interface{}) *fa
 				for fk, fv := range v.(map[string]interface{}) {
 					full[fk] = fv
 				}
+				// Portainer 3.2 drops the reader DN of an anonymous bind.
+				if full["AnonymousMode"] == true {
+					full["ReaderDN"] = ""
+				}
 				v = full
 			case "oauthsettings":
 				k = "OAuthSettings"
@@ -150,6 +154,33 @@ resource "portainer_settings" "s" {
     }
   }
 }`
+
+// TestSettingsResource_AnonymousLDAPReaderDN: Portainer 3.2 drops the reader
+// DN of an anonymous LDAP bind; a configuration that sets both plans no
+// change afterwards.
+func TestSettingsResource_AnonymousLDAPReaderDN(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	newFakePortainerSettings(mock, portainerDefaultSettings())
+	config := mockProviderConfig(mock) + `
+resource "portainer_settings" "s" {
+  ldap_settings {
+    anonymous_mode = true
+    reader_dn      = "cn=readonly-account,dc=example,dc=com"
+    url            = "ldap.example.com:389"
+  }
+}`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check:  resource.TestCheckResourceAttr("portainer_settings.s", "ldap_settings.0.reader_dn", "cn=readonly-account,dc=example,dc=com"),
+			},
+			{Config: config, PlanOnly: true},
+		},
+	})
+}
 
 // TestSettingsResource_Lifecycle: every block reaches PUT /settings, the
 // secrets are kept in state, the next plan is empty, an update, drift, and
@@ -534,4 +565,100 @@ func TestSettingsResource_BusinessEditionFields_UpgradeFromV300(t *testing.T) {
 		`resource "portainer_settings" "s" { enable_edge_compute_features = true }`,
 		settingsFullConfig,
 	)
+}
+
+// TestSettingsResource_GlobalDeploymentOptions: the Business Edition options
+// of global_deployment_options reach PUT /settings; Portainer replaces the
+// whole object, so the options the configuration leaves out are sent as
+// Portainer reports them rather than reset. They are read back, drift shows,
+// and Community Edition is refused.
+func TestSettingsResource_GlobalDeploymentOptions(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	mock.On("GET", "/system/version", RespondJSON(http.StatusOK, map[string]string{"ServerVersion": "3.1.0", "ServerEdition": "EE"}))
+	s := portainerDefaultSettings()
+	s["globaldeploymentoptions"] = map[string]interface{}{"hideStacksFunctionality": true, "hideAddWithForm": true, "perEnvOverride": true}
+	fake := newFakePortainerSettings(mock, s)
+	config := mockProviderConfig(mock) + `
+resource "portainer_settings" "s" {
+  global_deployment_options {
+    hide_web_editor              = true
+    require_note_on_applications = true
+    min_application_note_length  = 10
+  }
+}`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_settings.s", "global_deployment_options.0.hide_web_editor", "true"),
+					resource.TestCheckResourceAttr("portainer_settings.s", "global_deployment_options.0.hide_add_with_form", "true"),
+					resource.TestCheckResourceAttr("portainer_settings.s", "global_deployment_options.0.hide_file_upload", "false"),
+					resource.TestCheckResourceAttr("portainer_settings.s", "global_deployment_options.0.hide_stacks_functionality", "true"),
+					resource.TestCheckResourceAttr("portainer_settings.s", "global_deployment_options.0.min_application_note_length", "10"),
+					func(*terraform.State) error {
+						g, _ := gsbBody(t, mock, "PUT", "/settings")["globalDeploymentOptions"].(map[string]interface{})
+						for k, want := range map[string]interface{}{
+							"hideWebEditor": true, "requireNoteOnApplications": true, "minApplicationNoteLength": float64(10),
+							// Not configured: what Portainer had.
+							"hideStacksFunctionality": true, "hideAddWithForm": true, "perEnvOverride": true,
+						} {
+							if g[k] != want {
+								return fmt.Errorf("globalDeploymentOptions.%s: got %v, want %v", k, g[k], want)
+							}
+						}
+						if _, ok := g["hideFileUpload"]; ok {
+							return fmt.Errorf("hideFileUpload: neither configured nor reported, expected it left out: %v", g)
+						}
+						return nil
+					},
+				),
+			},
+			{Config: config, PlanOnly: true},
+			{
+				PreConfig: func() {
+					fake.set("globaldeploymentoptions", map[string]interface{}{"hideWebEditor": false, "requireNoteOnApplications": true, "minApplicationNoteLength": 10})
+				},
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+
+	ce := NewMockServer(t)
+	ce.On("GET", "/system/version", RespondJSON(http.StatusOK, map[string]string{"ServerVersion": "2.39.0", "ServerEdition": "CE"}))
+	newFakePortainerSettings(ce, portainerDefaultSettings())
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{{
+			Config:      mockProviderConfig(ce) + `resource "portainer_settings" "s" {` + "\nglobal_deployment_options {\nhide_file_upload = true\n}\n}",
+			ExpectError: regexp.MustCompile(`global_deployment_options.hide_file_upload require Portainer Business`),
+		}},
+	})
+	if ce.FindRequest("PUT", "/settings") != nil {
+		t.Fatal("the options must not be sent to a Community Edition server")
+	}
+}
+
+// TestSettingsResource_GlobalDeploymentOptions_UpgradeFromV300: a Business
+// Edition server with deployment options set outside Terraform plans no
+// change after upgrading, whether the configuration has the block or not.
+func TestSettingsResource_GlobalDeploymentOptions_UpgradeFromV300(t *testing.T) {
+	t.Parallel()
+	newMock := func(hideStacks bool) func(t *testing.T) *MockServer {
+		return func(t *testing.T) *MockServer {
+			m := NewMockServer(t)
+			s := portainerDefaultSettings()
+			s["globaldeploymentoptions"] = map[string]interface{}{"hideStacksFunctionality": hideStacks, "hideWebEditor": true, "minApplicationNoteLength": 5}
+			newFakePortainerSettings(m, s)
+			return m
+		}
+	}
+	// v3.0.0 could only configure hide_stacks_functionality, so only that
+	// option tells whether the block was configured (as before).
+	gsbUpgradeTest(t, newMock(false), `resource "portainer_settings" "s" { enable_edge_compute_features = true }`)
+	gsbUpgradeTest(t, newMock(true), settingsFullConfig)
 }

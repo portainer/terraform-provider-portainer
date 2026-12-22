@@ -1,0 +1,1 @@
+terraform import portainer_backup_local_settings.example portainer-backup-local-settings

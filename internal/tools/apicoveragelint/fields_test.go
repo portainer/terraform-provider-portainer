@@ -88,7 +88,7 @@ func TestReadSpecOperations(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"openapi.yaml": mainSpec, "tags.yaml": tagsSpec})
 
-	ops, err := readSpecOperations(filepath.Join(dir, "openapi.yaml"))
+	ops, err := readSpecOperations(filepath.Join(dir, "openapi.yaml"), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestReadSpecOperations(t *testing.T) {
 func TestReadSpecOperationsMissingRefFile(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"openapi.yaml": mainSpec})
-	if _, err := readSpecOperations(filepath.Join(dir, "openapi.yaml")); err == nil {
+	if _, err := readSpecOperations(filepath.Join(dir, "openapi.yaml"), 1); err == nil {
 		t.Fatal("want an error for the missing tags.yaml")
 	}
 }
@@ -116,7 +116,7 @@ func TestReadSpecOperationsRemoteRef(t *testing.T) {
   /tags:
     $ref: https://example.com/tags.yaml#/paths/~1tags
 `})
-	_, err := readSpecOperations(filepath.Join(dir, "openapi.yaml"))
+	_, err := readSpecOperations(filepath.Join(dir, "openapi.yaml"), 1)
 	if err == nil || !strings.Contains(err.Error(), "remote $ref") {
 		t.Fatalf("want a remote $ref error, got %v", err)
 	}
@@ -208,7 +208,7 @@ func TestCheckFields(t *testing.T) {
 		{Method: "PUT", Path: "/tags/{id}", Field: "Gone"},
 	}
 
-	r := checkFields(ops, patterns, sent, ignores)
+	r := checkFields(ops, patterns, sentNames{global: sent}, ignores)
 	if r.Operations != 2 || r.Fields != 6 || r.Sent != 2 || r.Ignored != 2 {
 		t.Errorf("counts: %+v", r)
 	}

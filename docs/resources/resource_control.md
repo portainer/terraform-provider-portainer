@@ -45,7 +45,7 @@ resource "portainer_docker_secret" "example" {
 resource "portainer_resource_control" "secret_access" {
   resource_control_id = portainer_docker_secret.example.resource_control_id
 
-  type                = 5                # Resource type for Docker secrets
+  type                = 5 # Resource type for Docker secrets
   administrators_only = false
   public              = false
   teams               = [1]
@@ -68,7 +68,7 @@ resource "portainer_stack" "standalone" {
 
 resource "portainer_resource_control" "stack_access" {
   resource_id         = portainer_stack.standalone.id
-  type                = 6                  # Stack
+  type                = 6 # Stack
   administrators_only = false
   public              = false
   teams               = [8]

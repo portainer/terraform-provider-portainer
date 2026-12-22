@@ -233,3 +233,131 @@ resource "portainer_ldap_settings" "l" {
 }`,
 	)
 }
+
+// TestLDAPSettingsResource_Kerberos: the kerberos block reaches PUT /settings
+// on a Business Edition server, is read back (the password keeps its
+// configured value), drift shows, the write-only password replaces the
+// plaintext one, and Community Edition is refused.
+func TestLDAPSettingsResource_Kerberos(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	mock.On("GET", "/system/version", RespondJSON(http.StatusOK, map[string]string{"ServerVersion": "3.1.0", "ServerEdition": "EE"}))
+	fake := newFakePortainerSettings(mock, portainerDefaultSettings())
+	plain := mockProviderConfig(mock) + `
+resource "portainer_ldap_settings" "l" {
+  url = "ldap.example.com:389"
+  kerberos {
+    realm    = "EXAMPLE.COM"
+    username = "portainer"
+    password = "krb-secret"
+  }
+}`
+	wo := mockProviderConfig(mock) + `
+resource "portainer_ldap_settings" "l" {
+  url = "ldap.example.com:389"
+  kerberos {
+    realm    = "EXAMPLE.COM"
+    username = "portainer"
+  }
+  kerberos_password_wo         = "krb-secret-2"
+  kerberos_password_wo_version = 1
+}`
+	kerberos := func() map[string]interface{} {
+		k, _ := gsbBody(t, mock, "PUT", "/settings")["ldapsettings"].(map[string]interface{})["Kerberos"].(map[string]interface{})
+		return k
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				Config: plain,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_ldap_settings.l", "kerberos.0.realm", "EXAMPLE.COM"),
+					resource.TestCheckResourceAttr("portainer_ldap_settings.l", "kerberos.0.service", ""),
+					resource.TestCheckResourceAttr("portainer_ldap_settings.l", "kerberos.0.password", "krb-secret"),
+					func(*terraform.State) error {
+						k := kerberos()
+						if k["Realm"] != "EXAMPLE.COM" || k["Username"] != "portainer" || k["Password"] != "krb-secret" || len(k) != 3 {
+							return fmt.Errorf("Kerberos: expected the configured values only, got %v", k)
+						}
+						return nil
+					},
+				),
+			},
+			{Config: plain, PlanOnly: true},
+			{
+				PreConfig: func() {
+					fake.mu.Lock()
+					fake.settings["ldapsettings"].(map[string]interface{})["Kerberos"] = map[string]interface{}{"Realm": "OTHER.COM", "Username": "portainer"}
+					fake.mu.Unlock()
+				},
+				Config:             plain,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+			{
+				Config: wo,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckNoResourceAttr("portainer_ldap_settings.l", "kerberos.0.password"),
+					func(*terraform.State) error {
+						if k := kerberos(); k["Password"] != "krb-secret-2" || k["Realm"] != "EXAMPLE.COM" {
+							return fmt.Errorf("Kerberos: expected the write-only password, got %v", k)
+						}
+						return nil
+					},
+				),
+			},
+			{Config: wo, PlanOnly: true},
+			{
+				// Without the block nothing about Kerberos is sent.
+				Config: mockProviderConfig(mock) + `resource "portainer_ldap_settings" "l" { url = "ldap.example.com:389" }`,
+				Check: func(*terraform.State) error {
+					if _, ok := gsbBody(t, mock, "PUT", "/settings")["ldapsettings"].(map[string]interface{})["Kerberos"]; ok {
+						return fmt.Errorf("Kerberos must be left out when the block is not set")
+					}
+					return nil
+				},
+			},
+		},
+	})
+
+	ce := NewMockServer(t)
+	ce.On("GET", "/system/version", RespondJSON(http.StatusOK, map[string]string{"ServerVersion": "2.39.0", "ServerEdition": "CE"}))
+	newFakePortainerSettings(ce, portainerDefaultSettings())
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				Config:      mockProviderConfig(ce) + `resource "portainer_ldap_settings" "l" {` + "\nkerberos {\nrealm = \"EXAMPLE.COM\"\n}\n}",
+				ExpectError: regexp.MustCompile(`kerberos require Portainer Business Edition`),
+			},
+			{
+				Config:      mockProviderConfig(ce) + `resource "portainer_ldap_settings" "l" {` + "\n" + `kerberos_password_wo = "k"` + "\n" + `kerberos_password_wo_version = 1` + "\n}",
+				ExpectError: regexp.MustCompile(`kerberos,kerberos_password_wo,kerberos_password_wo_version`),
+			},
+		},
+	})
+	if ce.FindRequest("PUT", "/settings") != nil {
+		t.Fatal("Kerberos must not be sent to a Community Edition server")
+	}
+}
+
+// TestLDAPSettingsResource_Kerberos_UpgradeFromV300: a Business Edition
+// server with Kerberos configured plans no change after upgrading, with a
+// configuration that does not set it.
+func TestLDAPSettingsResource_Kerberos_UpgradeFromV300(t *testing.T) {
+	t.Parallel()
+	newMock := func(t *testing.T) *MockServer {
+		m := NewMockServer(t)
+		s := portainerDefaultSettings()
+		s["ldapsettings"].(map[string]interface{})["Kerberos"] = map[string]interface{}{"Realm": "EXAMPLE.COM", "Service": "ldap", "Username": "portainer"}
+		newFakePortainerSettings(m, s)
+		return m
+	}
+	gsbUpgradeTest(t, newMock, `
+resource "portainer_ldap_settings" "l" {
+  reader_dn = "cn=reader,dc=example,dc=com"
+  password  = "p"
+  url       = "ldap.example.com:389"
+}`)
+}

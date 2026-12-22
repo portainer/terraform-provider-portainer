@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_clusterrole.example 1:my-clusterrole

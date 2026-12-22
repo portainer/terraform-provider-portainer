@@ -13,14 +13,6 @@ The `portainer_edge_stack` data source allows you to look up an existing Portain
 
 ### Look up an Edge stack by name
 
-```hcl
-data "portainer_edge_stack" "monitoring" {
-  name = "edge-monitoring"
-}
-
-output "edge_stack_id" {
-  value = data.portainer_edge_stack.monitoring.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_edge_stack/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

@@ -305,6 +305,99 @@ func TestRegistryResource_TypeSettings(t *testing.T) {
 	}
 }
 
+// TestRegistryResource_GitlabProject: gitlab_project_id and
+// gitlab_project_path go in the create payload's Gitlab object only when set,
+// are read back, a project Portainer reports while they are unset plans
+// nothing, and changing a configured one replaces the registry.
+func TestRegistryResource_GitlabProject(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	fake := newFakeRegistries(mock)
+	const addr = "portainer_registry.r"
+	base := `
+  name         = "gl"
+  url          = "registry.gitlab.com"
+  type         = 4
+  instance_url = "https://gitlab.com"
+`
+	project := func(id int, path string) string {
+		return registryConfig(mock, base+fmt.Sprintf("  gitlab_project_id = %d\n  gitlab_project_path = %q\n", id, path))
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				// Unset: nothing but the instance URL is sent, and the state
+				// stays null.
+				Config: registryConfig(mock, base),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckNoResourceAttr(addr, "gitlab_project_id"),
+					resource.TestCheckNoResourceAttr(addr, "gitlab_project_path"),
+					func(*terraform.State) error {
+						if p := lastRequestBody(t, mock, "POST", "/registries"); fmt.Sprint(p["gitlab"]) != "map[InstanceURL:https://gitlab.com]" {
+							return fmt.Errorf("unset project must not be sent: %v", p["gitlab"])
+						}
+						return nil
+					},
+				),
+			},
+			{
+				// Portainer reports a project (set in the UI): it is read
+				// back without planning a change.
+				PreConfig: func() {
+					fake.mu.Lock()
+					fake.registries[1].Gitlab = &registryGitlab{InstanceURL: "https://gitlab.com", ProjectID: 7, ProjectPath: "acme/app"}
+					fake.mu.Unlock()
+				},
+				Config:           registryConfig(mock, base),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+				Check:            resource.TestCheckResourceAttr(addr, "gitlab_project_id", "7"),
+			},
+			{
+				// Configuring what Portainer holds changes nothing.
+				Config:           project(7, "acme/app"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+			},
+			{
+				// Another project is a new registry, created with it.
+				Config: project(42, "acme/api"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(addr, plancheck.ResourceActionDestroyBeforeCreate),
+				}},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "gitlab_project_id", "42"),
+					resource.TestCheckResourceAttr(addr, "gitlab_project_path", "acme/api"),
+					func(*terraform.State) error {
+						want := "map[InstanceURL:https://gitlab.com ProjectId:42 ProjectPath:acme/api]"
+						if p := lastRequestBody(t, mock, "POST", "/registries"); fmt.Sprint(p["gitlab"]) != want {
+							return fmt.Errorf("create gitlab: got %v, want %s", p["gitlab"], want)
+						}
+						return nil
+					},
+				),
+			},
+			{
+				// Drift in Portainer shows in the plan.
+				PreConfig: func() {
+					fake.mu.Lock()
+					fake.registries[2].Gitlab.ProjectPath = "acme/other"
+					fake.mu.Unlock()
+				},
+				Config: project(42, "acme/api"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(addr, plancheck.ResourceActionDestroyBeforeCreate),
+				}},
+			},
+			{
+				ResourceName:            addr,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"password", "password_wo_version"},
+			},
+		},
+	})
+}
+
 // TestRegistryResource_ExistingName: a registry of the same name is adopted
 // and updated instead of created.
 func TestRegistryResource_ExistingName(t *testing.T) {

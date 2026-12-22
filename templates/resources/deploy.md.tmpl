@@ -20,94 +20,15 @@ It’s designed for use in CI/CD pipelines where you need to automatically roll 
 
 ### Deploy a new version in Docker Swarm
 
-```hcl
-resource "portainer_deploy" "swarm_deploy" {
-  endpoint_id     = 1
-  stack_name      = "my-swarm-stack"
-  stack_env_var   = "REVISION"
-  services_list   = "web,api"
-  revision        = "1.29"
-  update_revision = true
-  force_update    = true
-  wait            = 15
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_deploy/resource.tf" }}
 
 ### Deploy a new version in Docker Standalone
 
-```hcl
-resource "portainer_deploy" "standalone_deploy" {
-  endpoint_id     = 1
-  stack_name      = "nginx"
-  stack_env_var   = "VERSION"
-  services_list   = "web"
-  revision        = "1.29"
-  update_revision = true
-  force_update    = false
-  wait            = 10
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_deploy/resource-deploy-a-new-version-in-docker-standalone.tf" }}
 
 ## 🚀 Example Usage of full automation deployment steps for Portainer
 ### Terraform/OpenTofu code:
-```hcl
-### Pull image for new version of the service
-resource "portainer_docker_image" "pull" {
-  endpoint_id = 1
-  image       = "nginx:1.29"
-}
-
-### Deploy new version of the service
-resource "portainer_deploy" "deploy" {
-  depends_on = [portainer_docker_image.pull]
-
-  endpoint_id     = 1
-  stack_name      = "nginx"
-  services_list   = "web"
-  revision        = "1.29"
-  update_revision = true
-  stack_env_var   = "VERSION"
-  force_update    = true
-  wait            = 10
-}
-
-### Execute command inside the updated container/service
-resource "portainer_container_exec" "exec" {
-  depends_on = [portainer_deploy.deploy]
-
-  endpoint_id   = 1
-  service_name  = "web"
-  command       = "nginx -s reload"
-  user          = "root"
-}
-
-### Check service or container status after deployment
-resource "portainer_check" "check" {
-  depends_on = [portainer_container_exec.exec]
-
-  endpoint_id     = 1
-  stack_name      = "nginx"
-  services_list   = "web"
-  revision        = "1.29"
-  desired_state   = "running"
-  max_retries     = 3
-  wait            = 10
-  wait_between_checks = 5
-}
-
-### Optional — Output results from each step
-output "deploy_log" {
-  value = portainer_deploy.deploy.output
-}
-
-output "exec_output" {
-  value = portainer_container_exec.exec.output
-}
-
-output "check_result" {
-  value = portainer_check.check.output
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_deploy/resource-terraform-opentofu-code.tf" }}
 
 ### Example of .gitlab-ci.yml:
 ```yml
@@ -234,32 +155,13 @@ The `portainer_deploy` resource supports the following timeout configuration:
 
 ### Example
 
-```hcl
-resource "portainer_deploy" "swarm_deploy" {
-  endpoint_id     = 1
-  stack_name      = "my-swarm-stack"
-  stack_env_var   = "REVISION"
-  services_list   = "web,api"
-  revision        = "1.29"
-  update_revision = true
-  force_update    = true
-  wait            = 15
-
-  timeouts {
-    create = "30m"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_deploy/resource-2.tf" }}
 
 ---
 
 ## 🧩 Example with Outputs
 
-```hcl
-output "deploy_log" {
-  value = portainer_deploy.swarm_deploy.output
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_deploy/resource-example-with-outputs.tf" }}
 
 **Example Output:**
 

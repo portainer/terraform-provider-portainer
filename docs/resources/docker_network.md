@@ -49,9 +49,9 @@ resource "portainer_docker_network" "network_with_ipam" {
   ipam_driver = "default"
 
   ipam_config {
-    subnet    = "192.168.100.0/24"
-    gateway   = "192.168.100.1"
-    ip_range  = "192.168.100.0/25"
+    subnet   = "192.168.100.0/24"
+    gateway  = "192.168.100.1"
+    ip_range = "192.168.100.0/25"
   }
 
   ipam_options = {
@@ -143,7 +143,7 @@ Terraform 1.12 and later can also import by resource identity: the environment I
 
 ```hcl
 import {
-  to       = portainer_docker_network.example
+  to = portainer_docker_network.example
   identity = {
     endpoint_id = 1
     id          = "a1b2c3d4e5f6"

@@ -25,3 +25,9 @@ variable "kubernetes_endpoint_id" {
   type        = number
   default     = 2
 }
+
+variable "user_id" {
+  description = "Portainer user whose Helm repositories are listed"
+  type        = number
+  default     = 1
+}

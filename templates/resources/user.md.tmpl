@@ -13,45 +13,13 @@ The `portainer_user` resource allows you to manage user accounts in Portainer.
 
 ### Internal User
 
-```hcl
-resource "portainer_user" "your-user" {
-  username = "youruser"
-  password = "strong-password"
-  role     = 1 # 1 = admin, 2 = standard user
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_user/resource.tf" }}
 
 ### Internal User with make api key
-```hcl
-resource "portainer_user" "your_user" {
-  username = "youruser"
-  password = "strong-password"
-  role     = 1 # 1 = admin, 2 = standard user
-
-  generate_api_key     = true
-  api_key_description  = "GitHub Actions token"
-
-  # Exposed output (optional)
-  lifecycle {
-    ignore_changes = [api_key_raw]
-  }
-}
-
-output "your_user_api_key" {
-  value     = portainer_user.your_user.api_key_raw
-  sensitive = true
-}
-
-```
+{{ codefile "hcl" "examples/resources/portainer_user/resource-internal-user-with-make-api-key.tf" }}
 
 ### LDAP User
-```hcl
-resource "portainer_user" "your-user" {
-  username  = "youruser"
-  role      = 2
-  ldap_user = true
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_user/resource-ldap-user.tf" }}
 
 ### Import
 
@@ -59,28 +27,17 @@ resource "portainer_user" "your-user" {
 
 #### Import by ID
 
-```bash
-terraform import portainer_user.your_user 123
-```
+{{ codefile "bash" "examples/resources/portainer_user/import.sh" }}
 
 #### Import by Username
 
-```bash
-terraform import portainer_user.your_user youruser
-```
+{{ codefile "bash" "examples/resources/portainer_user/import-2.sh" }}
 
 #### Import by identity
 
 Terraform 1.12 and later can also import by resource identity: the object's numeric ID as `id` in an `import` block. The ID string above keeps working.
 
-```hcl
-import {
-  to       = portainer_user.example
-  identity = {
-    id = "5"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_user/import-by-identity.tf" }}
 
 `terraform query` (Terraform 1.14+) with the [`portainer_user` list resource](../list-resources/user.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.1.0 on; state written by v3.0.0 gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.
 

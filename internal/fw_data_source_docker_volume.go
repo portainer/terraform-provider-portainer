@@ -6,13 +6,10 @@ import (
 	"net/http"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var newDockerVolumeDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_docker_volume",
-	schema:     dsDockerVolumeSchema,
-	read:       dsDockerVolumeRead,
-})
+var newDockerVolumeDataSource = newModelDataSource("docker_volume", dsDockerVolumeSchema, dsDockerVolumeRead)
 
 func dsDockerVolumeSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -26,9 +23,17 @@ func dsDockerVolumeSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsDockerVolumeRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	endpointID := dkInt(d, "endpoint_id")
-	name := dkString(d, "name")
+type dsDockerVolumeModel struct {
+	ID         types.String `tfsdk:"id"`
+	Driver     types.String `tfsdk:"driver"`
+	EndpointID types.Int64  `tfsdk:"endpoint_id"`
+	MountPoint types.String `tfsdk:"mount_point"`
+	Name       types.String `tfsdk:"name"`
+}
+
+func dsDockerVolumeRead(ctx context.Context, client *APIClient, m *dsDockerVolumeModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	name := m.Name.ValueString()
 
 	path := fmt.Sprintf("/endpoints/%d/docker/volumes", endpointID)
 	var result struct {
@@ -44,13 +49,9 @@ func dsDockerVolumeRead(ctx context.Context, d *dkBag, client *APIClient) error 
 
 	for _, v := range result.Volumes {
 		if v.Name == name {
-			d.SetID(v.Name) // For volumes, the name is the ID in the API
-			if err := d.Set("driver", v.Driver); err != nil {
-				return err
-			}
-			if err := d.Set("mount_point", v.Mountpoint); err != nil {
-				return err
-			}
+			m.ID = idValue(v.Name) // For volumes, the name is the ID in the API
+			m.Driver = types.StringValue(v.Driver)
+			m.MountPoint = types.StringValue(v.Mountpoint)
 			return nil
 		}
 	}

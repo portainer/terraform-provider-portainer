@@ -14,9 +14,9 @@ The `portainer_webhook` resource allows you to create and manage webhooks in Por
 ## Example Usage
 ```hcl
 resource "portainer_webhook" "stack" {
-  endpoint_id   = 1
-  resource_id   = "3"        # Stack ID
-  webhook_type  = 1          # 1 = Stack
+  endpoint_id  = 1
+  resource_id  = "3" # Stack ID
+  webhook_type = 1   # 1 = Stack
 }
 ```
 ## Lifecycle & Behavior
@@ -88,7 +88,7 @@ Terraform 1.12 and later can also import by resource identity: the object's nume
 
 ```hcl
 import {
-  to       = portainer_webhook.example
+  to = portainer_webhook.example
   identity = {
     id = "12"
   }

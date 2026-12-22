@@ -13,13 +13,7 @@ Summarises the licensing of the Portainer instance.
 
 ## Example Usage
 
-```hcl
-data "portainer_licenses_info" "current" {}
-
-output "licence_overused" {
-  value = data.portainer_licenses_info.current.overuse_started_at > 0
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_licenses_info/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

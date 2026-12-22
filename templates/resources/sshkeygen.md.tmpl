@@ -16,13 +16,7 @@ Useful for secure deployments and automations where keys must be generated dynam
 
 ## 📘 Example Usage
 
-```hcl
-resource "portainer_sshkeygen" "generated" {}
-
-output "public_key" {
-  value = portainer_sshkeygen.generated.public
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_sshkeygen/resource.tf" }}
 
 ---
 

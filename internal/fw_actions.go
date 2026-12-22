@@ -82,6 +82,17 @@ var (
 		description: "Runs a command in a container (or in the running task of a Swarm service). The command output is reported as progress.",
 	})
 
+	newDockerContainerRecreateAction = newResourceAction(&resourceActionDef{
+		resource:    newDockerContainerRecreateResource,
+		description: "Recreates a Docker container with the same configuration, optionally pulling its image first. The ID of the new container is reported as progress.",
+		invoke: withModel(func(ctx context.Context, client *APIClient, m *dockerContainerRecreateModel, _ *actionInput, resp *action.InvokeResponse) {
+			dockerContainerRecreateRun(ctx, client, m, &resp.Diagnostics)
+			if !resp.Diagnostics.HasError() {
+				sendProgress(resp, fmt.Sprintf("Container %s recreated as %s", m.Container.ValueString(), m.NewContainerID.ValueString()))
+			}
+		}),
+	})
+
 	newDeployAction = newResourceAction(&resourceActionDef{
 		resource:    newDeployResource,
 		description: "Rolls an image revision out to services of a stack and optionally into a stack environment variable. The summary is reported as progress.",

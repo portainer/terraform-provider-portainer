@@ -13,14 +13,6 @@ The `portainer_custom_template` data source allows you to look up an existing Po
 
 ### Look up a custom template by title
 
-```hcl
-data "portainer_custom_template" "web_app" {
-  title = "Standard Web App"
-}
-
-output "template_id" {
-  value = data.portainer_custom_template.web_app.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_custom_template/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

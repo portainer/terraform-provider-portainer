@@ -1,0 +1,1 @@
+terraform import portainer_settings.example portainer-settings

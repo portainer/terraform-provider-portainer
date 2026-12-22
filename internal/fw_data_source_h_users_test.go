@@ -559,6 +559,8 @@ func TestUserAccessDataSource_NoIdentifier(t *testing.T) {
 // caller's access on any edition; the activity log and the user's namespaces
 // are Business Edition APIs and are read on BE only.
 func TestAccUserTeamDataSources(t *testing.T) {
+	accStart(t)
+	accRequireVersion(t, "2.42.0", "portainer_user_access (GET /users/{id}/effective-access)")
 	adminUser := os.Getenv("PORTAINER_ACC_ADMIN_USERNAME")
 	if adminUser == "" {
 		adminUser = "admin"

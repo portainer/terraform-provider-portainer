@@ -1,0 +1,1 @@
+terraform import portainer_oidc_client_secret.example 3:9b2f6c1e

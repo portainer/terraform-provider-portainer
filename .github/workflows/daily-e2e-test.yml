@@ -8,10 +8,12 @@ on:
 permissions:
   contents: read
 
-# This workflow tests the provider released on the registry against the
-# current Portainer, as a smoke test of what users run. The PR workflow tests
-# the branch itself, including the convergence checks and scripted regression
-# tests, which need provider fixes a release may not have yet.
+# The Go acceptance tests (TestAcc* in internal/) of the default branch
+# against the current Portainer CE and the previous LTS line, with the oldest
+# supported Terraform (1.11, write-only attributes), the latest Terraform and
+# OpenTofu. Tests of APIs the previous LTS lacks skip themselves
+# (accRequireVersion); tests of actions and list resources skip below
+# Terraform 1.14 and on OpenTofu.
 jobs:
   e2e:
     name: E2E (${{ matrix.cli }} ${{ matrix.version }}, Portainer ${{ matrix.portainer }})
@@ -23,23 +25,29 @@ jobs:
           # 1.11 is the oldest Terraform with write-only attribute support.
           - cli: terraform
             version: "~1.11.0"
-            portainer: "2.45.4"
+            portainer: "2.45.6"
           - cli: terraform
             version: latest
-            portainer: "2.45.4"
+            portainer: "2.45.6"
           - cli: opentofu
             version: latest
-            portainer: "2.45.4"
+            portainer: "2.45.6"
           # The previous LTS line, which the provider still supports.
           - cli: terraform
             version: latest
             portainer: "2.39.9"
     env:
       PORTAINER_VERSION: ${{ matrix.portainer }}
+      PORTAINER_ENDPOINT: https://localhost:9443
+      # The public test key and admin password of portainer_data/, see README.md.
+      PORTAINER_API_KEY: ptr_xrP7XWqfZEOoaCJRu5c8qKaWuDtVc2Zb07Q5g22YpS8=
+      PORTAINER_ACC_ADMIN_PASSWORD: password123456789
 
     steps:
       - name: ⬇️ Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: ⚙️ Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -68,7 +76,7 @@ jobs:
       - name: 🧬 Connect Portainer to k3d network
         run: make k3d-connect-portainer
 
-      - name: 🌐 Get Kubernetes server IP and export for Terraform
+      - name: 🌐 Wait for the k3d agent and export its address
         run: make k3d-export-ip
 
       - name: ⬇️ Install Terraform
@@ -76,8 +84,7 @@ jobs:
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ matrix.version }}
-          # Like OpenTofu below: the wrapper turns exit code 2 of
-          # `plan -detailed-exitcode` into 0, which hides plan checks.
+          # The wrapper breaks terraform-plugin-testing's use of the CLI.
           terraform_wrapper: false
 
       - name: ⬇️ Install OpenTofu
@@ -87,177 +94,28 @@ jobs:
           tofu_version: ${{ matrix.version }}
           tofu_wrapper: false
 
-      # The test steps below call `terraform`; run them with OpenTofu unchanged.
-      - name: 🔗 Expose OpenTofu as terraform
+      - name: 🔗 Run the tests with OpenTofu
         if: matrix.cli == 'opentofu'
-        run: sudo ln -sf "$(command -v tofu)" /usr/local/bin/terraform && terraform version
+        run: echo "TF_ACC_TERRAFORM_PATH=$(command -v tofu)" >>"$GITHUB_ENV"
 
-      - name: 🔍 Validate formatting (terraform fmt)
-        # Only the Terraform directories: portainer_data/ is Portainer's data
-        # directory, which the running container fills with root-only folders
-        # that Terraform 1.11+ refuses to walk.
-        run: terraform fmt -check -recursive e2e-tests examples
+      # The Kubernetes environment of the k3d agent (ACC_K8S), a Swarm service
+      # and a container (ACC_SWARM), and a fresh Portainer of the same version
+      # on port 19443 (ACC_FRESH_PORTAINER).
+      - name: 🐳 Name the environments, a Swarm service, a container and a fresh Portainer
+        run: ACC_SWARM=1 ACC_K8S=1 ACC_FRESH_PORTAINER=1 bash e2e-tests/lib/acc-env.sh
 
-      - name: 🧪 Run Terraform E2E tests - Create Kubernetes Environment
-        run: |
-          cd e2e-tests/environment
-          terraform init -input=false
-          terraform fmt -check
-          terraform apply -auto-approve
+      - name: 🪞 Mirror the previous provider release
+        run: echo "TF_CLI_CONFIG_FILE=$(scripts/tf-test-mirror.sh "$RUNNER_TEMP/tfmirror")" >>"$GITHUB_ENV"
 
-      - name: 🧽 Run Terraform E2E tests - Apply Portainer settings
-        run: |
-          cd e2e-tests/settings
-          terraform init -input=false
-          terraform fmt -check
-          terraform apply -auto-approve
-
-      - name: 🧪 Run Terraform E2E tests
-        run: |
-          # stack_standalone_string is also in FULL_CYCLE_DIRS on purpose: the apply
-          # here leaves the container container_exec runs in.
-          APPLY_ONLY_DIRS=("deployment" "stack_standalone_string" "webhook" "container_exec" "backup" "auth" "kubernetes_delete_object" "endpoint_snapshot" "endpoint_settings" "kubernetes_namespace" "user_admin" "kubernetes_manifest_dry_run" "data_kubernetes_workloads" "data_portainer_readonly" "data_kubernetes_cluster_readonly" "data_docker_readonly" "data_connection_checks" "data_templates_catalogue" "data_endpoint_registries" "endpoint_relations" "stack_delete_by_name")
-          FULL_CYCLE_DIRS=("edge_string" "edge_file" "edge_repository" "kubernetes_application" "kubernetes_deployment_scale" "user_api_key" "endpoint_group_membership" "data_team_memberships" "custom_template_file" "kubernetes_clusterrole" "kubernetes_clusterrolebinding" "kubernetes_configmaps" "kubernetes_cronjob" "kubernetes_helm" "kubernetes_ingress" "kubernetes_ingresscontrollers" "kubernetes_job" "kubernetes_namespace_ingresscontrollers" "kubernetes_namespace_system" "kubernetes_role" "kubernetes_rolebinding" "kubernetes_secret" "kubernetes_service" "kubernetes_serviceaccounts" "kubernetes_storage" "kubernetes_volume"
-          "custom_template_string" "custom_template_repository" "docker_image" "docker_network" "docker_plugin" "docker_volume" "stack_standalone_string" "stack_standalone_file" "stack_standalone_repository" "endpoint_group" "tag" "user-team-teammembership" "registry" "environment_tags")
-
-          # The previous LTS line (2.39) has no deployment read/scale API and no
-          # /endpoints/summary or /users/{id}/effective-access, which these use.
-          SKIP_DIRS=()
-          if [[ "${PORTAINER_VERSION}" == 2.39.* ]]; then
-            SKIP_DIRS=("kubernetes_deployment_scale" "data_portainer_readonly")
-          fi
-          skipped() {
-            if [[ " ${SKIP_DIRS[*]} " == *" $1 "* ]]; then
-              echo "⏭️ Skipping e2e-tests/$1: not available in Portainer ${PORTAINER_VERSION}"
-              return 0
-            fi
-            return 1
-          }
-
-          for dir in "${FULL_CYCLE_DIRS[@]}"; do
-            skipped "$dir" && continue
-            if [ -d "e2e-tests/$dir" ]; then
-              echo "▶️ Running full Terraform cycle in e2e-tests/$dir"
-              cd "e2e-tests/$dir"
-              terraform init -input=false
-              terraform fmt -check
-              terraform validate
-              terraform apply -auto-approve
-              terraform destroy -auto-approve
-              cd -
-            fi
-          done
-
-          for dir in "${APPLY_ONLY_DIRS[@]}"; do
-            skipped "$dir" && continue
-            if [ -d "e2e-tests/$dir" ]; then
-              echo "▶️ Running apply-only Terraform in e2e-tests/$dir"
-              cd "e2e-tests/$dir"
-              terraform init -input=false
-              terraform fmt -check
-              terraform validate
-              terraform apply -auto-approve
-              cd -
-            fi
-          done
-
-      - name: 🧪 Recover a stack left in Error
-        # This workflow tests the released provider, which may not report a
-        # failed redeploy yet; the PR workflow asserts that on the branch.
+      - name: 🧪 Run acceptance tests
         env:
-          E2E_RELEASED_PROVIDER: "1"
-        run: |
-          cd e2e-tests/stack_error_recovery
-          bash run.sh
+          TF_ACC: "1"
+        run: go test ./internal/ -run '^TestAcc' -count=1 -v -timeout 90m
 
-      - name: 🧽 Run Terraform E2E tests - Destroy Kubernetes Environment
-        run: |
-          cd e2e-tests/environment
-          terraform destroy -auto-approve
-
-      - name: 🐳 Init Docker Swarm
-        run: make swarm-init
-
-      - name: 🧪 Run Terraform E2E tests specific for swarm
-        run: |
-          SWARM_RESOURCES_FULL_CYCLE=("docker_config" "docker_secret")
-          SWARM_RESOURCES_BASIC_CYCLE=("endpoint_swarm_stack" "stack_swarm_string" "endpoint_service_update")
-
-          for dir in "${SWARM_RESOURCES_FULL_CYCLE[@]}"; do
-            if [ -d "e2e-tests/$dir" ]; then
-              echo "▶️ Running full Terraform cycle in e2e-tests/$dir (Swarm)"
-              cd "e2e-tests/$dir"
-              terraform init -input=false
-              terraform fmt -check
-              terraform validate
-              terraform apply -auto-approve
-              terraform destroy -auto-approve
-              cd -
-            fi
-          done
-
-          for dir in "${SWARM_RESOURCES_BASIC_CYCLE[@]}"; do
-            if [ -d "e2e-tests/$dir" ]; then
-              echo "▶️ Running full Terraform cycle in e2e-tests/$dir (Swarm)"
-              cd "e2e-tests/$dir"
-              terraform init -input=false
-              terraform fmt -check
-              terraform validate
-              terraform apply -auto-approve
-              cd -
-              sleep 20
-            fi
-          done
-
-      - name: 🧪 Run Terraform E2E tests - Create Edge Agent Environment
-        run: |
-          cd e2e-tests/edge_agent_environment
-          terraform init -input=false
-          terraform fmt -check
-          terraform validate
-          terraform apply -auto-approve
-
-      - name: 🔎 Verify edge_id survives a refresh
-        run: |
-          cd e2e-tests/edge_agent_environment
-          BEFORE=$(terraform output -raw edge_id)
-          terraform apply -refresh-only -auto-approve
-          AFTER=$(terraform output -raw edge_id)
-          if [ -z "$AFTER" ] || [ "$AFTER" != "$BEFORE" ]; then
-            echo "::error::edge_id changed on refresh: '$BEFORE' -> '$AFTER' (issue #142)"
-            exit 1
-          fi
-          # The refresh-only apply above re-evaluates the outputs, so the
-          # environment_address precondition in output.tf has just re-checked
-          # that the address survived the round trip through the API (issue
-          # #136). Read it back so a regression is visible in the log too.
-          echo "environment_address after refresh: $(terraform output -raw environment_address)"
-
-      - name: 🐳 Start Edge Agent
-        run: |
-          docker swarm leave --force 2>/dev/null || true
-          cd e2e-tests/edge_agent_environment
-          EDGE_ID=$(terraform output -raw edge_id)
-          EDGE_KEY=$(terraform output -raw edge_key)
-          export EDGE_ID EDGE_KEY
-          cd "$GITHUB_WORKSPACE"
-          make up-edge-agent
-
-      - name: ✅ Verify Edge Agent connection
-        run: |
-          sleep 15
-          docker logs portainer_edge_agent 2>&1 | tail -20
-          docker logs portainer_edge_agent 2>&1 | grep -i "poll" && echo "Edge Agent is polling" || echo "Warning: Edge Agent may not be connected yet"
-
-      - name: 🧹 Cleanup Edge Agent
-        run: |
-          make down-edge-agent
-          cd e2e-tests/edge_agent_environment
-          terraform destroy -auto-approve
-
-      - name: 🧪 Run Terraform E2E tests - Added SSL for Portainer
-        run: |
-          cd e2e-tests/ssl
-          terraform init -input=false
-          terraform fmt -check
-          terraform apply -auto-approve
+      # Last: it replaces the certificate of the server.
+      - name: 🧪 Replace the Portainer certificate
+        if: ${{ !cancelled() }}
+        env:
+          TF_ACC: "1"
+          ACC_SSL: "1"
+        run: go test ./internal/ -run '^TestAccSSL_certificate$' -count=1 -v -timeout 15m

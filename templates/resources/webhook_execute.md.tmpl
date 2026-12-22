@@ -16,25 +16,13 @@ The `portainer_webhook_execute` resource allows you to trigger a webhook executi
 
 ## Example Usage
 ### Trigger webhook by token (for Docker service restart/update)
-```hcl
-resource "portainer_webhook_execute" "restart_service" {
-  token = "your-webhook-token"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_webhook_execute/resource.tf" }}
 
 ### Trigger GitOps webhook for a stack
-```hcl
-resource "portainer_webhook_execute" "trigger_gitops_stack" {
-  stack_id = "your-webhook-token-for-stack"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_webhook_execute/resource-trigger-gitops-webhook-for-a-stack.tf" }}
 
 ### Trigger GitOps webhook for an edge stack
-```hcl
-resource "portainer_webhook_execute" "trigger_gitops_edge_stack" {
-  edge_stack_id = "your-webhook-token-for-edge-stack"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_webhook_execute/resource-trigger-gitops-webhook-for-an-edge-stack.tf" }}
 
 ## Lifecycle & Behavior
 - This resource performs a **one-time execution** of a webhook. It supports the following modes:

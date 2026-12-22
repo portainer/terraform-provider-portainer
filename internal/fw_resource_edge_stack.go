@@ -16,6 +16,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework-validators/boolvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -87,6 +89,15 @@ type edgeStackModel struct {
 	PerDeviceConfigsPath        types.String   `tfsdk:"per_device_configs_path"`
 	PerDeviceConfigsMatchType   types.String   `tfsdk:"per_device_configs_match_type"`
 	PerDeviceConfigsGroupMatch  types.String   `tfsdk:"per_device_configs_group_match_type"`
+	RetryPeriod                 types.Int64    `tfsdk:"retry_period"`
+	Prune                       types.Bool     `tfsdk:"prune"`
+	RemoveVolumes               types.Bool     `tfsdk:"remove_volumes"`
+	TLSSkipVerify               types.Bool     `tfsdk:"tlsskip_verify"`
+	HelmChartPath               types.String   `tfsdk:"helm_chart_path"`
+	HelmValuesFiles             types.List     `tfsdk:"additional_helm_values_files"`
+	HelmNamespace               types.String   `tfsdk:"helm_namespace"`
+	HelmAtomic                  types.Bool     `tfsdk:"helm_atomic"`
+	HelmTimeout                 types.String   `tfsdk:"helm_timeout"`
 	Timeouts                    timeouts.Value `tfsdk:"timeouts"`
 }
 
@@ -328,6 +339,59 @@ func (r *edgeStackResource) Schema(ctx context.Context, _ resource.SchemaRequest
 				},
 				Description: "How per-device configurations are matched to an Edge group: `file` or `dir`. Requires `per_device_configs_path`. Changing this value forces resource recreation.",
 			},
+			// Business Edition 2.45 and later. Sent only when configured and read
+			// back only while configured (or right after an import), so a
+			// configuration without them requests and plans what it did before.
+			"retry_period": schema.Int64Attribute{
+				Optional:    true,
+				Validators:  []validator.Int64{int64validator.AtLeast(0)},
+				Description: "Business Edition 2.45 or later: how long, in seconds, the Edge agent keeps retrying a failed deployment (RetryPeriod); used with `retry_deploy`. Leaving it out sends nothing. Changed in place.",
+			},
+			"prune": schema.BoolAttribute{
+				Optional:    true,
+				Description: "Docker Compose deployments (deployment_type = 0) only, Business Edition 2.45 or later: whether a deployment removes the services the Compose file no longer declares (`compose up --remove-orphans`, DeployerOptions.Prune). Leaving it out sends nothing. Changed in place.",
+			},
+			"remove_volumes": schema.BoolAttribute{
+				Optional:    true,
+				Description: "Docker Compose deployments (deployment_type = 0) only, Business Edition 2.45 or later: whether removing the stack also removes its volumes (`compose down --volumes`, DeployerOptions.RemoveVolumes). Leaving it out sends nothing. Changed in place.",
+			},
+			"tlsskip_verify": schema.BoolAttribute{
+				Optional:      true,
+				PlanModifiers: []planmodifier.Bool{edgeStackReplaceBool{}},
+				Description:   "Git stacks only: whether Portainer skips TLS verification when it clones the repository (TLSSkipVerify). Leaving it out sends nothing (Portainer verifies). Portainer only takes it on create, so changing it forces resource recreation.",
+			},
+			"helm_chart_path": schema.StringAttribute{
+				Optional:      true,
+				PlanModifiers: []planmodifier.String{edgeStackReplaceSetOrCleared{}},
+				Validators: []validator.String{
+					stringvalidator.ConflictsWith(path.MatchRoot("stack_file_content"), path.MatchRoot("stack_file_path")),
+				},
+				Description: "Git stacks with deployment_type = 1 only, Business Edition 2.45 or later: path to a Helm chart folder (with Chart.yaml) in the repository, which turns the stack into a Helm chart deployment (HelmConfig.ChartPath). Conflicts with `helm_config`, which deploys a chart from a Helm repository. Changed in place to another folder; setting or removing it forces resource recreation.",
+			},
+			"additional_helm_values_files": schema.ListAttribute{
+				Optional:    true,
+				ElementType: types.StringType,
+				Validators:  []validator.List{listvalidator.AlsoRequires(path.MatchRoot("helm_chart_path"))},
+				Description: "Paths of Helm values files in the repository, applied in order (HelmConfig.ValuesFiles). Requires `helm_chart_path`. Changed in place.",
+			},
+			// The Git Helm chart's release options, named after helm_config's
+			// namespace, atomic and timeout. Optional only: sent and read back
+			// while configured, so leaving them out plans what it did before.
+			"helm_namespace": schema.StringAttribute{
+				Optional:    true,
+				Validators:  []validator.String{stringvalidator.AlsoRequires(path.MatchRoot("helm_chart_path")), stringvalidator.LengthAtLeast(1)},
+				Description: "Kubernetes namespace to deploy the Helm chart at `helm_chart_path` into (HelmConfig.Namespace), the equivalent of `helm --namespace`. Requires `helm_chart_path`. Leaving it out sends nothing. Changed in place.",
+			},
+			"helm_atomic": schema.BoolAttribute{
+				Optional:    true,
+				Validators:  []validator.Bool{boolvalidator.AlsoRequires(path.MatchRoot("helm_chart_path"))},
+				Description: "Whether a failed deployment of the Helm chart at `helm_chart_path` is rolled back automatically (HelmConfig.Atomic), the equivalent of `helm --atomic`. Requires `helm_chart_path`. Leaving it out sends nothing (Portainer does not roll back). Changed in place.",
+			},
+			"helm_timeout": schema.StringAttribute{
+				Optional:    true,
+				Validators:  []validator.String{stringvalidator.AlsoRequires(path.MatchRoot("helm_chart_path")), stringvalidator.LengthAtLeast(1)},
+				Description: "Deadline for the Helm operations of the chart at `helm_chart_path` (HelmConfig.Timeout), the equivalent of `helm --timeout` (for example `5m0s`). Requires `helm_chart_path`. Leaving it out sends nothing. Changed in place.",
+			},
 		},
 		Blocks: map[string]schema.Block{
 			// Business Edition only. Setting this block is what selects the
@@ -349,8 +413,8 @@ func (r *edgeStackResource) Schema(ctx context.Context, _ resource.SchemaRequest
 						"chart_version": schema.StringAttribute{
 							Optional:      true,
 							Computed:      true,
-							PlanModifiers: []planmodifier.String{edgeOptionalZeroString{}},
-							Description:   "Version of the chart to deploy. Leave unset to deploy the latest published version - note that Portainer then picks the version, so a re-apply can move the stack.",
+							PlanModifiers: []planmodifier.String{edgeChartVersionPlan{}},
+							Description:   "Version of the chart to deploy. Leave unset to deploy the latest published version. Portainer 2.45.6 and 3.2 or later record the exact version they deployed; the plan then keeps it, so the stack stays on that version until chart_version is set.",
 						},
 						"namespace": schema.StringAttribute{
 							Optional:      true,
@@ -399,12 +463,24 @@ func (r *edgeStackResource) ModifyPlan(ctx context.Context, req resource.ModifyP
 	var deploymentType types.Int64
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("deployment_type"), &deploymentType)...)
 	if !deploymentType.IsUnknown() && !deploymentType.IsNull() && deploymentType.ValueInt64() != 1 {
-		for _, key := range []string{"kubernetes_prune", "kubernetes_force_apply"} {
-			var v types.Bool
-			resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(key), &v)...)
-			if !v.IsNull() {
+		for _, key := range []string{"kubernetes_prune", "kubernetes_force_apply", "helm_chart_path"} {
+			if !edgeStackConfigNull(ctx, req.Config, key, &resp.Diagnostics) {
 				resp.Diagnostics.AddAttributeError(path.Root(key), "Invalid attribute", fmt.Sprintf("%s only applies to deployment_type = 1 (Kubernetes)", key))
 			}
+		}
+	}
+	if !deploymentType.IsUnknown() && !deploymentType.IsNull() && deploymentType.ValueInt64() != 0 {
+		for _, key := range []string{"prune", "remove_volumes"} {
+			if !edgeStackConfigNull(ctx, req.Config, key, &resp.Diagnostics) {
+				resp.Diagnostics.AddAttributeError(path.Root(key), "Invalid attribute", fmt.Sprintf("%s only applies to deployment_type = 0 (Docker Compose)", key))
+			}
+		}
+	}
+	if !edgeStackConfigNull(ctx, req.Config, "helm_chart_path", &resp.Diagnostics) {
+		var helm types.List
+		resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("helm_config"), &helm)...)
+		if len(helm.Elements()) > 0 {
+			resp.Diagnostics.AddAttributeError(path.Root("helm_chart_path"), "Invalid attribute", "helm_chart_path (a chart in the Git repository) conflicts with helm_config (a chart from a Helm repository)")
 		}
 	}
 	if resp.Diagnostics.HasError() || req.State.Raw.IsNull() {
@@ -463,17 +539,24 @@ func edgeStackHelmConfig(ctx context.Context, m *edgeStackModel, diags *diag.Dia
 }
 
 // edgeStackDeployerOptions returns the DeployerOptions payload carrying the
-// Kubernetes apply policies the configuration sets, or nil when it sets none.
-// Nothing is sent then: Portainer keeps its recorded choice (or its default on
-// create), and a Portainer older than 3.0 never sees the fields. The Docker
-// options in the same object are not managed here, so it is only sent for a
-// Kubernetes deployment.
+// deployer policies the configuration sets, or nil when it sets none: the
+// Kubernetes apply policies (Portainer 3.0 and later) for a Kubernetes
+// deployment, prune and remove_volumes (Business Edition 2.45 and later) for a
+// Docker Compose one. Nothing is sent then: Portainer keeps its recorded
+// choice (or its default on create), and an older server never sees the
+// fields.
 func edgeStackDeployerOptions(ctx context.Context, config tfsdk.Config, m *edgeStackModel, diags *diag.Diagnostics) map[string]interface{} {
-	if m.DeploymentType.ValueInt64() != 1 {
+	var fields map[string]string
+	switch m.DeploymentType.ValueInt64() {
+	case 0:
+		fields = map[string]string{"prune": "Prune", "remove_volumes": "RemoveVolumes"}
+	case 1:
+		fields = map[string]string{"kubernetes_prune": "KubernetesPrune", "kubernetes_force_apply": "KubernetesForceApply"}
+	default:
 		return nil
 	}
 	opts := map[string]interface{}{}
-	for key, field := range map[string]string{"kubernetes_prune": "KubernetesPrune", "kubernetes_force_apply": "KubernetesForceApply"} {
+	for key, field := range fields {
 		var v types.Bool
 		diags.Append(config.GetAttribute(ctx, path.Root(key), &v)...)
 		if !v.IsNull() && !v.IsUnknown() {
@@ -484,6 +567,132 @@ func edgeStackDeployerOptions(ctx context.Context, config tfsdk.Config, m *edgeS
 		return nil
 	}
 	return opts
+}
+
+// edgeStackGitHelmConfig is the HelmConfig payload of a Git stack that deploys
+// the Helm chart at helm_chart_path, or nil for any other stack. Create and the
+// git update both send every configured field, not only the changed ones: the
+// git update takes HelmConfig as a whole (edgestacks.gitHelmConfig), so a
+// configured field it did not carry could be reset.
+func edgeStackGitHelmConfig(ctx context.Context, m *edgeStackModel, diags *diag.Diagnostics) map[string]interface{} {
+	chartPath := m.HelmChartPath.ValueString()
+	if chartPath == "" {
+		return nil
+	}
+	valuesFiles := []string{}
+	if !m.HelmValuesFiles.IsNull() && !m.HelmValuesFiles.IsUnknown() {
+		diags.Append(m.HelmValuesFiles.ElementsAs(ctx, &valuesFiles, false)...)
+	}
+	helm := map[string]interface{}{
+		"ChartPath":   chartPath,
+		"ValuesFiles": valuesFiles,
+	}
+	if v := m.HelmNamespace; !v.IsNull() && !v.IsUnknown() {
+		helm["Namespace"] = v.ValueString()
+	}
+	if v := m.HelmAtomic; !v.IsNull() && !v.IsUnknown() {
+		helm["Atomic"] = v.ValueBool()
+	}
+	if v := m.HelmTimeout; !v.IsNull() && !v.IsUnknown() {
+		helm["Timeout"] = v.ValueString()
+	}
+	return helm
+}
+
+// edgeStackAddRetryPeriod adds retryPeriod when the configuration sets
+// retry_period.
+func edgeStackAddRetryPeriod(m *edgeStackModel, payload map[string]interface{}) {
+	if !m.RetryPeriod.IsNull() && !m.RetryPeriod.IsUnknown() {
+		payload["retryPeriod"] = m.RetryPeriod.ValueInt64()
+	}
+}
+
+// edgeStackConfigNull reports whether the configuration leaves the top-level
+// attribute key out.
+func edgeStackConfigNull(ctx context.Context, config tfsdk.Config, key string, diags *diag.Diagnostics) bool {
+	var v attr.Value
+	diags.Append(config.GetAttribute(ctx, path.Root(key), &v)...)
+	return v == nil || v.IsNull()
+}
+
+// edgeStackCheckStored reports the Business Edition arguments the
+// configuration sets that the server did not record: Community Edition and
+// releases before 2.45 accept the request and ignore the fields, which would
+// otherwise only show as a value Terraform keeps but Portainer never applied.
+func edgeStackCheckStored(planned *edgeStackModel, stack *edgeStackAPI, diags *diag.Diagnostics) {
+	if stack == nil {
+		return
+	}
+	var missing []string
+	if !planned.RetryPeriod.IsNull() && stack.RetryPeriod == nil {
+		missing = append(missing, "retry_period")
+	}
+	if !planned.Prune.IsNull() && (stack.DeployerOptions == nil || stack.DeployerOptions.Prune == nil) {
+		missing = append(missing, "prune")
+	}
+	if !planned.RemoveVolumes.IsNull() && (stack.DeployerOptions == nil || stack.DeployerOptions.RemoveVolumes == nil) {
+		missing = append(missing, "remove_volumes")
+	}
+	if planned.HelmChartPath.ValueString() != "" && (stack.HelmConfig == nil || stack.HelmConfig.ChartPath == "") {
+		missing = append(missing, "helm_chart_path")
+	}
+	if planned.HelmNamespace.ValueString() != "" && (stack.HelmConfig == nil || stack.HelmConfig.Namespace == "") {
+		missing = append(missing, "helm_namespace")
+	}
+	if planned.HelmAtomic.ValueBool() && (stack.HelmConfig == nil || !stack.HelmConfig.Atomic) {
+		missing = append(missing, "helm_atomic")
+	}
+	if planned.HelmTimeout.ValueString() != "" && (stack.HelmConfig == nil || stack.HelmConfig.Timeout == "") {
+		missing = append(missing, "helm_timeout")
+	}
+	if len(missing) > 0 {
+		diags.AddError("Edge stack arguments not applied", fmt.Sprintf("Portainer did not record %s for edge stack %s: they require %s",
+			strings.Join(missing, ", "), planned.ID.ValueString(), requiresBE245))
+	}
+}
+
+// edgeStackReplaceBool replaces the stack when a bool changes, with null and
+// false the same (the value Portainer assumes when nothing is sent).
+type edgeStackReplaceBool struct{}
+
+func (edgeStackReplaceBool) Description(context.Context) string {
+	return "Changing the value (null and false are the same) forces resource recreation."
+}
+
+func (m edgeStackReplaceBool) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (edgeStackReplaceBool) PlanModifyBool(_ context.Context, req planmodifier.BoolRequest, resp *planmodifier.BoolResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	if req.PlanValue.IsUnknown() || req.StateValue.ValueBool() != req.PlanValue.ValueBool() {
+		resp.RequiresReplace = true
+	}
+}
+
+// edgeStackReplaceSetOrCleared replaces the stack when a string is set or
+// cleared; a change from one value to another is applied in place.
+type edgeStackReplaceSetOrCleared struct{}
+
+func (edgeStackReplaceSetOrCleared) Description(context.Context) string {
+	return "Setting or removing the value forces resource recreation; another value is applied in place."
+}
+
+func (m edgeStackReplaceSetOrCleared) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (edgeStackReplaceSetOrCleared) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	wasSet := req.StateValue.ValueString() != ""
+	isSet := req.PlanValue.IsUnknown() || req.PlanValue.ValueString() != ""
+	if wasSet != isSet {
+		resp.RequiresReplace = true
+	}
 }
 
 // edgeStackEnvVars is the envVars payload of the environment map.
@@ -568,7 +777,8 @@ func (r *edgeStackResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 	plan.ID = types.StringValue(strconv.Itoa(id))
-	r.readInto(ctx, &plan, &resp.State, false, &resp.Diagnostics)
+	planned := plan
+	edgeStackCheckStored(&planned, r.readInto(ctx, &plan, &resp.State, false, &resp.Diagnostics), &resp.Diagnostics)
 	edgeKeepCreatedOnError(ctx, req.Plan, plan.ID.ValueString(), &resp.State, &resp.Diagnostics)
 }
 
@@ -625,7 +835,10 @@ func (r *edgeStackResource) create(ctx context.Context, config tfsdk.Config, pla
 			"stackFileContent":      content,
 			"useManifestNamespaces": useManifest,
 			"registries":            registries,
+			"prePullImage":          plan.PrePullImage.ValueBool(),
+			"retryDeploy":           plan.RetryDeploy.ValueBool(),
 		}
+		edgeStackAddRetryPeriod(plan, payload)
 		if opts := edgeStackDeployerOptions(ctx, config, plan, diags); opts != nil {
 			payload["deployerOptions"] = opts
 		}
@@ -656,12 +869,22 @@ func (r *edgeStackResource) create(ctx context.Context, config tfsdk.Config, pla
 		_ = writer.WriteField("Registries", toJSONString(registries))
 		_ = writer.WriteField("PrePullImage", strconv.FormatBool(plan.PrePullImage.ValueBool()))
 		_ = writer.WriteField("RetryDeploy", strconv.FormatBool(plan.RetryDeploy.ValueBool()))
+		if !plan.RetryPeriod.IsNull() && !plan.RetryPeriod.IsUnknown() {
+			_ = writer.WriteField("RetryPeriod", strconv.FormatInt(plan.RetryPeriod.ValueInt64(), 10))
+		}
 		if opts := edgeStackDeployerOptions(ctx, config, plan, diags); opts != nil {
 			_ = writer.WriteField("DeployerOptions", toJSONString(opts))
 		}
-		if stagger := edgeStaggerPayload(ctx, plan.StaggerConfig, diags); stagger != nil {
-			_ = writer.WriteField("StaggerConfig", toJSONString(stagger))
+		// Business Edition 2.45.6 and 3.2 reject a file upload without a
+		// stagger option ("Invalid stagger option"); the JSON endpoints fill
+		// in the default themselves. Send that default, all environments at
+		// once, which Community Edition ignores and Read reports as no
+		// stagger_config.
+		stagger := edgeStaggerPayload(ctx, plan.StaggerConfig, diags)
+		if stagger == nil {
+			stagger = map[string]interface{}{"StaggerOption": 1}
 		}
+		_ = writer.WriteField("StaggerConfig", toJSONString(stagger))
 		part, err := writer.CreateFormFile("file", filepath.Base(filePath))
 		if err != nil {
 			diags.AddError("Failed to create edge stack", err.Error())
@@ -708,10 +931,19 @@ func (r *edgeStackResource) create(ctx context.Context, config tfsdk.Config, pla
 			"filePathInRepository":      plan.FilePathInRepository.ValueString(),
 			"useManifestNamespaces":     useManifest,
 			"registries":                registries,
+			"prePullImage":              plan.PrePullImage.ValueBool(),
+			"retryDeploy":               plan.RetryDeploy.ValueBool(),
 		}
 		if sourceID != 0 {
 			payload["sourceID"] = sourceID
 		}
+		if !plan.TLSSkipVerify.IsNull() && !plan.TLSSkipVerify.IsUnknown() {
+			payload["tlsSkipVerify"] = plan.TLSSkipVerify.ValueBool()
+		}
+		if helm := edgeStackGitHelmConfig(ctx, plan, diags); helm != nil {
+			payload["helmConfig"] = helm
+		}
+		edgeStackAddRetryPeriod(plan, payload)
 		if opts := edgeStackDeployerOptions(ctx, config, plan, diags); opts != nil {
 			payload["deployerOptions"] = opts
 		}
@@ -830,11 +1062,13 @@ func (r *edgeStackResource) update(ctx context.Context, config tfsdk.Config, pla
 			"prePullImage":          plan.PrePullImage.ValueBool(),
 			"rePullImage":           plan.PullImage.ValueBool(),
 			"registries":            registries,
+			"retryDeploy":           plan.RetryDeploy.ValueBool(),
 		}
 		if v := plan.StackFileContent.ValueString(); v != "" {
 			payload["stackFileContent"] = v
 		}
 		edgeStackAddRepull(plan, payload)
+		edgeStackAddRetryPeriod(plan, payload)
 		if stagger := edgeStaggerPayload(ctx, plan.StaggerConfig, diags); stagger != nil {
 			payload["staggerConfig"] = stagger
 		}
@@ -864,8 +1098,12 @@ func (r *edgeStackResource) update(ctx context.Context, config tfsdk.Config, pla
 			"registries":     registries,
 			"retryDeploy":    plan.RetryDeploy.ValueBool(),
 		}
+		edgeStackAddRetryPeriod(plan, payload)
 		if opts := edgeStackDeployerOptions(ctx, config, plan, diags); opts != nil {
 			payload["deployerOptions"] = opts
+		}
+		if helm := edgeStackGitHelmConfig(ctx, plan, diags); helm != nil {
+			payload["helmConfig"] = helm
 		}
 		if relPath := plan.RelativePath.ValueString(); relPath != "" {
 			payload["supportRelativePath"] = true
@@ -916,7 +1154,8 @@ func (r *edgeStackResource) update(ctx context.Context, config tfsdk.Config, pla
 		return
 	}
 
-	r.readInto(ctx, plan, state, false, diags)
+	planned := *plan
+	edgeStackCheckStored(&planned, r.readInto(ctx, plan, state, false, diags), diags)
 }
 
 // edgeStackAddRepull adds RepullImageAndRedeploy, which replaces the
@@ -996,6 +1235,13 @@ type edgeStackAPI struct {
 	PerDeviceConfigsPath              string `json:"PerDeviceConfigsPath"`
 	PerDeviceConfigsMatchType         string `json:"PerDeviceConfigsMatchType"`
 	PerDeviceConfigsGroupMatchType    string `json:"PerDeviceConfigsGroupMatchType"`
+	// Business Edition 2.45 and later; nil when the server does not report
+	// them.
+	RetryPeriod     *int64 `json:"RetryPeriod"`
+	DeployerOptions *struct {
+		Prune         *bool `json:"Prune"`
+		RemoveVolumes *bool `json:"RemoveVolumes"`
+	} `json:"DeployerOptions"`
 	// Business Edition only.
 	StaggerConfig *edgeStaggerAPI `json:"StaggerConfig"`
 	EnvVars       []struct {
@@ -1006,6 +1252,7 @@ type edgeStackAPI struct {
 		URL            string `json:"URL"`
 		ReferenceName  string `json:"ReferenceName"`
 		ConfigFilePath string `json:"ConfigFilePath"`
+		TLSSkipVerify  *bool  `json:"TLSSkipVerify"`
 		Authentication *struct {
 			Username        string `json:"Username"`
 			GitCredentialID int    `json:"GitCredentialID"`
@@ -1031,21 +1278,26 @@ type edgeStackAPI struct {
 		ValuesInline string `json:"ValuesInline"`
 		Atomic       bool   `json:"Atomic"`
 		Timeout      string `json:"Timeout"`
+		// A chart in the cloned Git repository (Business Edition 2.45 and
+		// later), where ChartURL is empty.
+		ChartPath   string   `json:"ChartPath"`
+		ValuesFiles []string `json:"ValuesFiles"`
 	} `json:"HelmConfig"`
 }
 
-// readInto refreshes m from Portainer. imported is set for the read right
-// after an import, which also reads what is otherwise read only while
+// readInto refreshes m from Portainer and returns what Portainer reported (nil
+// when the stack is gone or the read failed). imported is set for the read
+// right after an import, which also reads what is otherwise read only while
 // configured.
-func (r *edgeStackResource) readInto(ctx context.Context, m *edgeStackModel, state *tfsdk.State, imported bool, diags *diag.Diagnostics) {
+func (r *edgeStackResource) readInto(ctx context.Context, m *edgeStackModel, state *tfsdk.State, imported bool, diags *diag.Diagnostics) *edgeStackAPI {
 	var stack edgeStackAPI
 	if err := doJSON(ctx, r.client, http.MethodGet, fmt.Sprintf("%s/edge_stacks/%s", r.client.Endpoint, m.ID.ValueString()), nil, &stack); err != nil {
 		if isAPINotFound(err) {
 			state.RemoveResource(ctx)
-			return
+			return nil
 		}
 		diags.AddError("Failed to read edge stack", fmt.Sprintf("failed to read edge stack: %s", err))
-		return
+		return nil
 	}
 
 	m.Name = types.StringValue(stack.Name)
@@ -1085,6 +1337,7 @@ func (r *edgeStackResource) readInto(ctx context.Context, m *edgeStackModel, sta
 	if stack.SupportRelativePath {
 		m.RelativePath = types.StringValue(stack.FilesystemPath)
 	}
+	edgeStackReadBusinessOptions(m, &stack, imported)
 	// Only read back when configured or right after an import: the attributes
 	// force a replacement, so a stack adopted (created under an existing name)
 	// with per-device configurations set outside Terraform must not be
@@ -1207,6 +1460,47 @@ func (r *edgeStackResource) readInto(ctx context.Context, m *edgeStackModel, sta
 	}
 
 	diags.Append(state.Set(ctx, m)...)
+	return &stack
+}
+
+// edgeStackReadBusinessOptions reads back retry_period, prune,
+// remove_volumes, tlsskip_verify and the Git Helm chart: while configured, or
+// right after an import when Portainer reports a value other than its default.
+// A server that does not report one (Community Edition, releases before 2.45)
+// leaves the configured value; edgeStackCheckStored reports that on apply.
+func edgeStackReadBusinessOptions(m *edgeStackModel, stack *edgeStackAPI, imported bool) {
+	if v := stack.RetryPeriod; v != nil && (!m.RetryPeriod.IsNull() || (imported && *v != 0)) {
+		m.RetryPeriod = types.Int64Value(*v)
+	}
+	if o := stack.DeployerOptions; o != nil && stack.DeploymentType == 0 {
+		if o.Prune != nil && (!m.Prune.IsNull() || (imported && *o.Prune)) {
+			m.Prune = types.BoolValue(*o.Prune)
+		}
+		if o.RemoveVolumes != nil && (!m.RemoveVolumes.IsNull() || (imported && *o.RemoveVolumes)) {
+			m.RemoveVolumes = types.BoolValue(*o.RemoveVolumes)
+		}
+	}
+	if g := stack.GitConfig; g != nil && g.TLSSkipVerify != nil && (!m.TLSSkipVerify.IsNull() || (imported && *g.TLSSkipVerify)) {
+		m.TLSSkipVerify = types.BoolValue(*g.TLSSkipVerify)
+	}
+	if h := stack.HelmConfig; h != nil && h.ChartURL == "" && h.ChartPath != "" && (!m.HelmChartPath.IsNull() || imported) {
+		m.HelmChartPath = types.StringValue(h.ChartPath)
+		if !m.HelmValuesFiles.IsNull() || len(h.ValuesFiles) > 0 {
+			m.HelmValuesFiles = stringListValue(h.ValuesFiles)
+		}
+		// A server that records the chart path records these too, so an
+		// empty value while configured is drift (or edgeStackCheckStored's
+		// error on apply), not a field the server does not know.
+		if !m.HelmNamespace.IsNull() || (imported && h.Namespace != "") {
+			m.HelmNamespace = types.StringValue(h.Namespace)
+		}
+		if !m.HelmAtomic.IsNull() || (imported && h.Atomic) {
+			m.HelmAtomic = types.BoolValue(h.Atomic)
+		}
+		if !m.HelmTimeout.IsNull() || (imported && h.Timeout != "") {
+			m.HelmTimeout = types.StringValue(h.Timeout)
+		}
+	}
 }
 
 func (r *edgeStackResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

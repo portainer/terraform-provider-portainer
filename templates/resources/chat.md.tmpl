@@ -18,22 +18,7 @@ The `portainer_chat` resource allows you to send a query to Portainer’s integr
 
 ## 📘 Example Usage
 
-```hcl
-resource "portainer_chat" "test" {
-  context        = "environment_aware"
-  environment_id = "Your environment id"
-  message        = "Your text/message"
-  model          = "gpt-3.5-turbo"
-}
-
-output "chat_message" {
-  value = portainer_chat.test.response_message
-}
-
-output "chat_yaml" {
-  value = portainer_chat.test.response_yaml
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_chat/resource.tf" }}
 
 ---
 

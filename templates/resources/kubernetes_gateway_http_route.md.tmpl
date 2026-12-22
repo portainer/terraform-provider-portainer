@@ -15,53 +15,7 @@ Manages a Kubernetes Gateway API `HTTPRoute` through Portainer's own Kubernetes 
 
 ## Example Usage
 
-```hcl
-resource "portainer_kubernetes_gateway_http_route" "app" {
-  environment_id = 4
-  namespace      = "web"
-  name           = "app"
-  hostnames      = ["app.example.com"]
-
-  parent_ref {
-    name         = portainer_kubernetes_gateway.edge.name
-    section_name = "http"
-  }
-
-  rule {
-    match {
-      path_type  = "PathPrefix"
-      path_value = "/api"
-    }
-
-    filter {
-      type = "RequestHeaderModifier"
-      request_header_modifier {
-        set {
-          name  = "x-forwarded-by"
-          value = "gateway"
-        }
-        remove = ["x-debug"]
-      }
-    }
-
-    backend_ref {
-      name = "api"
-      port = 8080
-    }
-  }
-
-  # Plain HTTP to HTTPS redirect for everything else.
-  rule {
-    filter {
-      type = "RequestRedirect"
-      request_redirect {
-        scheme      = "https"
-        status_code = 301
-      }
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_gateway_http_route/resource.tf" }}
 
 ## Lifecycle & Behavior
 
@@ -87,6 +41,12 @@ resource "portainer_kubernetes_gateway_http_route" "app" {
 
 HTTPRoutes can be imported with `<environment_id>:<namespace>:<name>`; every argument is read back from the cluster:
 
-```shell
-terraform import portainer_kubernetes_gateway_http_route.app 4:web:app
-```
+{{ codefile "shell" "examples/resources/portainer_kubernetes_gateway_http_route/import.sh" }}
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `environment_id`, `namespace` and `name`, the parts of the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_gateway_http_route/import-by-identity.tf" }}
+
+`terraform query` (Terraform 1.14+) with the [`portainer_kubernetes_gateway_http_route` list resource](../list-resources/kubernetes_gateway_http_route.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

@@ -14,11 +14,7 @@ This operation is useful when you want to disconnect an Edge agent from Portaine
 > **See also:** the [`portainer_endpoint_association` action](../actions/endpoint_association.md) (Terraform >= 1.14) runs the same operation on demand or from a lifecycle `action_trigger`, without a resource in state.
 
 ## Example Usage
-```hcl
-resource "portainer_endpoint_association" "example" {
-  endpoint_id = 3
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_endpoint_association/resource.tf" }}
 
 ## Lifecycle & Behavior
 For de-association of the Edge environment run:

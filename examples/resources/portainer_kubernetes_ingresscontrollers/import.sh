@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_ingresscontrollers.example 5

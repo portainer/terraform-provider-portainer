@@ -69,3 +69,19 @@ Namespace ingress controller settings can be imported using `environment_id:name
 ```shell
 terraform import portainer_kubernetes_namespace_ingresscontrollers.example 4:default
 ```
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `environment_id` and `namespace`, the parts of the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+```hcl
+import {
+  to = portainer_kubernetes_namespace_ingresscontrollers.example
+  identity = {
+    environment_id = 4
+    namespace      = "default"
+  }
+}
+```
+
+There is no list resource: every namespace has exactly one of these settings. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

@@ -16,7 +16,7 @@ It supports provisioning and configuration of Portainer users and will be extend
 | [Terraform](https://registry.terraform.io/providers/portainer/portainer/latest)      | ![Done](https://img.shields.io/badge/status-done-brightgreen)           |
 | [OpenTofu](https://search.opentofu.org/provider/portainer/portainer/latest)       | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 
-Upgrading: see [Upgrading to v3.1.0](https://registry.terraform.io/providers/portainer/portainer/latest/docs/guides/version-3-1-upgrade) (no configuration changes needed) and [Upgrading to v3.0.0](https://registry.terraform.io/providers/portainer/portainer/latest/docs/guides/version-3-upgrade).
+Upgrading: see [Upgrading to v3.2.0](https://registry.terraform.io/providers/portainer/portainer/latest/docs/guides/version-3-2-upgrade) (no configuration changes needed), [Upgrading to v3.1.0](https://registry.terraform.io/providers/portainer/portainer/latest/docs/guides/version-3-1-upgrade) and [Upgrading to v3.0.0](https://registry.terraform.io/providers/portainer/portainer/latest/docs/guides/version-3-upgrade).
 
 ## ⚙️ Example Provider Configuration
 ```hcl
@@ -24,13 +24,13 @@ provider "portainer" {
   endpoint = "..."
 
   # Option 1: API key authentication
-  api_key  = "..."
+  api_key = "..."
 
   # Option 2: Username/password authentication (generates JWT token internally)
   # api_user     = "..."
   # api_password = "..."
 
-  skip_ssl_verify  = true # optional (default value is `false`)
+  skip_ssl_verify = true # optional (default value is `false`)
 
   # Optional: add custom headers to ALL requests (e.g. Cloudflare Access / auth proxy)
   # custom_headers = {
@@ -57,7 +57,7 @@ Only one method is required – if both are provided, `api_key` takes precedence
 
 ```hcl
 provider "portainer" {
-  api_key  = "..."
+  api_key = "..."
 }
 ```
 
@@ -473,7 +473,11 @@ Existing objects found with `terraform query` and `*.tfquery.hcl` files (Terrafo
 
 | Name | Status |
 |------|--------|
+| `portainer_addon` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_alerting_rule` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_cloud_credentials` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_custom_template` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_d2k_environment` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_docker_config` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_docker_network` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_docker_node` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
@@ -484,28 +488,43 @@ Existing objects found with `terraform query` and `*.tfquery.hcl` files (Terrafo
 | `portainer_edge_group` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_edge_job` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_edge_stack` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_edge_update_schedules` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_endpoint_group` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_endpoint_group_access` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_environment` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_gitops_source` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_gitops_workflow` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_helm_user_repository` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_application` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_clusterrole` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_clusterrolebinding` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_configmaps` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_cronjob` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_kubernetes_gateway` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_kubernetes_gateway_http_route` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_kubernetes_helm` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_kubernetes_ingresses` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_job` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_kubernetes_namespace` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_kubernetes_persistent_volume` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_role` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_rolebinding` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_kubernetes_scoped_kubeconfig` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_secret` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_service` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_serviceaccounts` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_storage` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_kubernetes_volume` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_kubesolo_offline_bundle` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_oidc_client` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_policy` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_registry` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_registry_access` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_shared_git_credential` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_stack` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_tag` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_team` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
+| `portainer_team_membership` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_user` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 | `portainer_webhook` | ![Done](https://img.shields.io/badge/status-done-brightgreen) |
 

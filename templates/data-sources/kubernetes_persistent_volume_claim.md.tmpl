@@ -11,13 +11,7 @@ Inspects one persistent volume claim.
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_persistent_volume_claim" "data" {
-  endpoint_id = portainer_environment.prod.id
-  namespace   = "apps"
-  name        = "data"
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_persistent_volume_claim/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

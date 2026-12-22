@@ -27,12 +27,12 @@ resource "portainer_kubernetes_namespace" "test" {
   }
 
   resource_quota = {
-    cpu         = "800m"        # CE only
-    memory      = "129Mi"       # CE only
-    cpu_request = "500m"        # BE only
-    cpu_limit   = "1000m"       # BE only
-    memory_request = "64Mi"     # BE only
-    memory_limit   = "256Mi"    # BE only
+    cpu            = "800m"  # CE only
+    memory         = "129Mi" # CE only
+    cpu_request    = "500m"  # BE only
+    cpu_limit      = "1000m" # BE only
+    memory_request = "64Mi"  # BE only
+    memory_limit   = "256Mi" # BE only
   }
 }
 ```
@@ -123,3 +123,19 @@ terraform import portainer_kubernetes_namespace.example 1:my-namespace
 ```
 
 After import, set `annotations` and `resource_quota` in config to match the live namespace — Read only restores `name`/`owner` (when set) reliably. The live namespace may include system-managed annotations that are never written back to state, so `annotations` in config stays the source of truth.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `environment_id` and `name`, the parts of the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+```hcl
+import {
+  to = portainer_kubernetes_namespace.example
+  identity = {
+    environment_id = 1
+    name           = "my-namespace"
+  }
+}
+```
+
+As with the ID, `annotations` and the quotas are not read back. `terraform query` (Terraform 1.14+) with the [`portainer_kubernetes_namespace` list resource](../list-resources/kubernetes_namespace.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. The identity follows an in-place rename. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

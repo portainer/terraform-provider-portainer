@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_serviceaccounts.example 1:default:my-serviceaccount

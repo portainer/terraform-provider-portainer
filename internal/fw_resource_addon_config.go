@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -32,11 +31,15 @@ var (
 	_ resource.Resource                = (*addonConfigResource)(nil)
 	_ resource.ResourceWithConfigure   = (*addonConfigResource)(nil)
 	_ resource.ResourceWithImportState = (*addonConfigResource)(nil)
+	_ resource.ResourceWithIdentity    = (*addonConfigResource)(nil)
 )
 
 func newAddonConfigResource() resource.Resource { return &addonConfigResource{} }
 
-type addonConfigResource struct{ client *APIClient }
+type addonConfigResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type addonConfigModel struct {
 	ID      types.String `tfsdk:"id"`
@@ -141,6 +144,7 @@ func addonConfigSortedKeys(entries map[string]addonConfigEntry) []string {
 }
 
 func (r *addonConfigResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var m addonConfigModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
 	if resp.Diagnostics.HasError() {
@@ -172,6 +176,7 @@ func (r *addonConfigResource) Create(ctx context.Context, req resource.CreateReq
 }
 
 func (r *addonConfigResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan, state addonConfigModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -230,6 +235,7 @@ func (r *addonConfigResource) readInto(ctx context.Context, m *addonConfigModel,
 }
 
 func (r *addonConfigResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var m addonConfigModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
 	if resp.Diagnostics.HasError() {
@@ -285,5 +291,5 @@ func (r *addonConfigResource) Delete(ctx context.Context, req resource.DeleteReq
 }
 
 func (r *addonConfigResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 }

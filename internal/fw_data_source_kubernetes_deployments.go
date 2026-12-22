@@ -33,7 +33,31 @@ func newKubernetesDeploymentsDataSource() datasource.DataSource {
 				k8sDSField{"creation_timestamp", types.StringType, "RFC3339 creation timestamp of the deployment."},
 			),
 		},
-	}, nil, kubernetesDeploymentsRead)
+	}, kubernetesDeploymentsRead)
+}
+
+type kubernetesDeploymentsDSModel struct {
+	ID            types.String                  `tfsdk:"id"`
+	EnvironmentID types.Int64                   `tfsdk:"environment_id"`
+	Namespace     types.String                  `tfsdk:"namespace"`
+	LabelSelector types.String                  `tfsdk:"label_selector"`
+	FieldSelector types.String                  `tfsdk:"field_selector"`
+	Deployments   []kubernetesDeploymentDSModel `tfsdk:"deployments"`
+}
+
+type kubernetesDeploymentDSModel struct {
+	Name                string            `tfsdk:"name"`
+	Namespace           string            `tfsdk:"namespace"`
+	Labels              map[string]string `tfsdk:"labels"`
+	Images              []string          `tfsdk:"images"`
+	Replicas            int               `tfsdk:"replicas"`
+	ReadyReplicas       int               `tfsdk:"ready_replicas"`
+	AvailableReplicas   int               `tfsdk:"available_replicas"`
+	UpdatedReplicas     int               `tfsdk:"updated_replicas"`
+	UnavailableReplicas int               `tfsdk:"unavailable_replicas"`
+	Generation          int               `tfsdk:"generation"`
+	ObservedGeneration  int               `tfsdk:"observed_generation"`
+	CreationTimestamp   string            `tfsdk:"creation_timestamp"`
 }
 
 // k8sDeploymentList is the subset of appsv1.DeploymentList the data source maps.
@@ -66,9 +90,9 @@ type k8sDeploymentList struct {
 	} `json:"items"`
 }
 
-func kubernetesDeploymentsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
-	namespace := d.Get("namespace").(string)
+func kubernetesDeploymentsRead(ctx context.Context, client *APIClient, m *kubernetesDeploymentsDSModel) error {
+	envID := m.EnvironmentID.ValueInt64()
+	namespace := m.Namespace.ValueString()
 
 	path := fmt.Sprintf("/kubernetes/%d/deployments", envID)
 	if namespace != "" {
@@ -76,19 +100,15 @@ func kubernetesDeploymentsRead(ctx context.Context, client *APIClient, d *k8sDSD
 	}
 
 	var result k8sDeploymentList
-	if err := doJSON(ctx, client, http.MethodGet, client.Endpoint+path+kubernetesListQueryFW(d, nil), nil, &result); err != nil {
+	if err := doJSON(ctx, client, http.MethodGet, client.Endpoint+path+kubernetesListQuery(m.LabelSelector, m.FieldSelector, nil), nil, &result); err != nil {
 		return fmt.Errorf("failed to list Kubernetes deployments: %w", err)
 	}
 
-	deployments := make([]map[string]interface{}, len(result.Items))
+	deployments := make([]kubernetesDeploymentDSModel, len(result.Items))
 	for i, dep := range result.Items {
 		images := make([]string, len(dep.Spec.Template.Spec.Containers))
 		for j, c := range dep.Spec.Template.Spec.Containers {
 			images[j] = c.Image
-		}
-		labels := dep.Metadata.Labels
-		if labels == nil {
-			labels = map[string]string{}
 		}
 		// spec.replicas is a pointer in the Kubernetes API: absent means the
 		// default of 1, which is not the same as an explicit 0.
@@ -97,26 +117,23 @@ func kubernetesDeploymentsRead(ctx context.Context, client *APIClient, d *k8sDSD
 			replicas = *dep.Spec.Replicas
 		}
 
-		deployments[i] = map[string]interface{}{
-			"name":                 dep.Metadata.Name,
-			"namespace":            dep.Metadata.Namespace,
-			"labels":               labels,
-			"images":               images,
-			"replicas":             replicas,
-			"ready_replicas":       dep.Status.ReadyReplicas,
-			"available_replicas":   dep.Status.AvailableReplicas,
-			"updated_replicas":     dep.Status.UpdatedReplicas,
-			"unavailable_replicas": dep.Status.UnavailableReplicas,
-			"generation":           dep.Metadata.Generation,
-			"observed_generation":  dep.Status.ObservedGeneration,
-			"creation_timestamp":   dep.Metadata.CreationTimestamp,
+		deployments[i] = kubernetesDeploymentDSModel{
+			Name:                dep.Metadata.Name,
+			Namespace:           dep.Metadata.Namespace,
+			Labels:              k8sDSStringMapOf(dep.Metadata.Labels),
+			Images:              images,
+			Replicas:            replicas,
+			ReadyReplicas:       dep.Status.ReadyReplicas,
+			AvailableReplicas:   dep.Status.AvailableReplicas,
+			UpdatedReplicas:     dep.Status.UpdatedReplicas,
+			UnavailableReplicas: dep.Status.UnavailableReplicas,
+			Generation:          dep.Metadata.Generation,
+			ObservedGeneration:  dep.Status.ObservedGeneration,
+			CreationTimestamp:   dep.Metadata.CreationTimestamp,
 		}
 	}
 
-	if err := d.Set("deployments", deployments); err != nil {
-		return err
-	}
-
-	d.SetID(fmt.Sprintf("%d/%s/deployments", envID, namespace))
+	m.Deployments = deployments
+	m.ID = types.StringValue(fmt.Sprintf("%d/%s/deployments", envID, namespace))
 	return nil
 }

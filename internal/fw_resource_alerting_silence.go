@@ -7,7 +7,6 @@ import (
 	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -22,6 +21,7 @@ var (
 	_ resource.Resource                = (*alertingSilenceResource)(nil)
 	_ resource.ResourceWithConfigure   = (*alertingSilenceResource)(nil)
 	_ resource.ResourceWithImportState = (*alertingSilenceResource)(nil)
+	_ resource.ResourceWithIdentity    = (*alertingSilenceResource)(nil)
 )
 
 // SilenceMatcher represents a matcher within an AlertManager silence.
@@ -50,7 +50,10 @@ type CreateSilencePayload struct {
 
 func newAlertingSilenceResource() resource.Resource { return &alertingSilenceResource{} }
 
-type alertingSilenceResource struct{ client *APIClient }
+type alertingSilenceResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type alertingSilenceModel struct {
 	ID              types.String `tfsdk:"id"`
@@ -120,6 +123,7 @@ func (r *alertingSilenceResource) Configure(_ context.Context, req resource.Conf
 }
 
 func (r *alertingSilenceResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan alertingSilenceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -197,6 +201,7 @@ func (r *alertingSilenceResource) check(ctx context.Context) error {
 }
 
 func (r *alertingSilenceResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	if err := r.check(ctx); err != nil {
 		resp.Diagnostics.AddError("Failed to read alert silence", err.Error())
 	}
@@ -224,5 +229,5 @@ func (r *alertingSilenceResource) Delete(ctx context.Context, req resource.Delet
 }
 
 func (r *alertingSilenceResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 }

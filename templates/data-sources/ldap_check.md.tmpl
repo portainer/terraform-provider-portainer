@@ -13,19 +13,17 @@ Unlike the other connection checks in this provider, `fail_on_error` defaults to
 
 ## Example Usage
 
-```hcl
-data "portainer_ldap_check" "corp" {
-  url       = "ldap.example.com:389"
-  reader_dn = "cn=reader,dc=example,dc=com"
-  password  = var.ldap_password
-  start_tls = true
-}
+{{ codefile "hcl" "examples/data-sources/portainer_ldap_check/data-source.tf" }}
 
-resource "portainer_ldap_settings" "corp" {
-  depends_on = [data.portainer_ldap_check.corp]
-  # ...
-}
-```
+### LDAPS with a custom CA
+
+Upload the CA to Portainer's `ldap` TLS folder with `portainer_tls`, then set `tls = true` and leave `tls_skip_verify` unset: Portainer verifies the directory against that CA whenever TLS (or StartTLS) is on and verification is not skipped.
+
+{{ codefile "hcl" "examples/data-sources/portainer_ldap_check/data-source-ldaps-with-a-custom-ca.tf" }}
+
+### Arguments added in v3.2.0
+
+The LDAP data sources (`portainer_ldap_check`, `portainer_ldap_users`, `portainer_ldap_groups`, `portainer_ldap_admin_groups`, `portainer_ldap_login_test`) share these connection arguments, each sent only when set: `tls`, `tls_ca_cert`, `tls_cert`, `tls_key` (`TLSConfig`), and, Business Edition only, `urls`, `server_type` and the `kerberos` block. A Community Edition server, which would silently ignore the Business Edition arguments, is refused before the request is sent.
 
 {{ .SchemaMarkdown | trimspace }}
 

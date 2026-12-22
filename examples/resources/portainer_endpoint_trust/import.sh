@@ -1,0 +1,1 @@
+terraform import portainer_endpoint_trust.shop_floor_3 12

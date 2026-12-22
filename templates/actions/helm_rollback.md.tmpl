@@ -15,28 +15,7 @@ The `portainer_helm_rollback` action rolls a Helm release back to an earlier rev
 
 ### Run it from a lifecycle `action_trigger`
 
-```hcl
-action "portainer_helm_rollback" "web" {
-  config {
-    endpoint_id  = 1
-    release_name = "web"
-    namespace    = "shop"
-    wait         = true
-  }
-}
-
-resource "terraform_data" "rollback" {
-  input = var.rollback_requested
-
-  lifecycle {
-    action_trigger {
-      events    = [after_update]
-      condition = var.rollback_requested
-      actions   = [action.portainer_helm_rollback.web]
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_helm_rollback/action.tf" }}
 
 ### Run it on demand
 

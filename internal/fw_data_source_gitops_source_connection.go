@@ -33,6 +33,9 @@ type gitopsSourceConnectionModel struct {
 	Username      types.String `tfsdk:"username"`
 	Password      types.String `tfsdk:"password"`
 	TLSSkipVerify types.Bool   `tfsdk:"tls_skip_verify"`
+	AuthType      types.String `tfsdk:"authentication_type"`
+	GitProvider   types.String `tfsdk:"git_provider"`
+	SharedCredID  types.Int64  `tfsdk:"shared_credential_id"`
 	FailOnError   types.Bool   `tfsdk:"fail_on_error"`
 	Success       types.Bool   `tfsdk:"success"`
 	Error         types.String `tfsdk:"error"`
@@ -69,6 +72,21 @@ func (d *gitopsSourceConnectionDataSource) Schema(_ context.Context, _ datasourc
 				Optional:    true,
 				Computed:    true,
 				Description: "Whether to skip TLS certificate verification during the test.",
+			},
+			"authentication_type": schema.StringAttribute{
+				Optional:    true,
+				Validators:  []validator.String{stringvalidator.OneOf(gitopsSourceAuthTypes...)},
+				Description: "How the credentials authenticate during the test: `basic` or `token`. Business Edition 2.45 or later.",
+			},
+			"git_provider": schema.StringAttribute{
+				Optional:    true,
+				Validators:  []validator.String{stringvalidator.OneOf(gitopsSourceProviders...)},
+				Description: "Git hosting provider of the repository: " + gitopsSourceProvidersDoc + ". Business Edition 2.45 or later.",
+			},
+			"shared_credential_id": schema.Int64Attribute{
+				Optional:    true,
+				Validators:  []validator.Int64{int64validator.AtLeast(1)},
+				Description: "Identifier of a shared Git credential to test with instead of `username` and `password`. Business Edition 2.45 or later.",
 			},
 			"fail_on_error": schema.BoolAttribute{
 				Optional:    true,
@@ -108,8 +126,14 @@ func (d *gitopsSourceConnectionDataSource) Read(ctx context.Context, req datasou
 		return
 	}
 
+	if err := environmentCheckBusinessEdition(ctx, client,
+		gitopsBusinessEditionArgs(data.AuthType, data.GitProvider, data.SharedCredID)); err != nil {
+		gitopsDSAddError(&resp.Diagnostics, err)
+		return
+	}
+
 	payload := map[string]interface{}{"tlsSkipVerify": data.TLSSkipVerify.ValueBool()}
-	if auth := gitopsDSAuth(data.Username.ValueString(), data.Password.ValueString()); auth != nil {
+	if auth := gitopsAuthWith(gitopsDSAuth(data.Username.ValueString(), data.Password.ValueString()), data.AuthType, data.GitProvider, data.SharedCredID); auth != nil {
 		payload["authentication"] = auth
 	}
 

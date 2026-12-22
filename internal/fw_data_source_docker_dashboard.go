@@ -7,13 +7,10 @@ import (
 	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var newDockerDashboardDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_docker_dashboard",
-	schema:     dsDockerDashboardSchema,
-	read:       dsDockerDashboardRead,
-})
+var newDockerDashboardDataSource = newModelDataSource("docker_dashboard", dsDockerDashboardSchema, dsDockerDashboardRead)
 
 func dsDockerDashboardSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -35,8 +32,24 @@ func dsDockerDashboardSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsDockerDashboardRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	envID := dkInt(d, "environment_id")
+type dsDockerDashboardModel struct {
+	ID                  types.String `tfsdk:"id"`
+	ContainersHealthy   types.Int64  `tfsdk:"containers_healthy"`
+	ContainersRunning   types.Int64  `tfsdk:"containers_running"`
+	ContainersStopped   types.Int64  `tfsdk:"containers_stopped"`
+	ContainersTotal     types.Int64  `tfsdk:"containers_total"`
+	ContainersUnhealthy types.Int64  `tfsdk:"containers_unhealthy"`
+	EnvironmentID       types.Int64  `tfsdk:"environment_id"`
+	ImagesSize          types.Int64  `tfsdk:"images_size"`
+	ImagesTotal         types.Int64  `tfsdk:"images_total"`
+	Networks            types.Int64  `tfsdk:"networks"`
+	Services            types.Int64  `tfsdk:"services"`
+	Stacks              types.Int64  `tfsdk:"stacks"`
+	Volumes             types.Int64  `tfsdk:"volumes"`
+}
+
+func dsDockerDashboardRead(ctx context.Context, client *APIClient, m *dsDockerDashboardModel) error {
+	envID := m.EnvironmentID.ValueInt64()
 
 	var dash struct {
 		Containers struct {
@@ -59,17 +72,17 @@ func dsDockerDashboardRead(ctx context.Context, d *dkBag, client *APIClient) err
 		return fmt.Errorf("failed to read the Docker dashboard of environment %d: %w", envID, err)
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"containers_total": dash.Containers.Total, "containers_running": dash.Containers.Running,
-		"containers_stopped": dash.Containers.Stopped, "containers_healthy": dash.Containers.Healthy,
-		"containers_unhealthy": dash.Containers.Unhealthy,
-		"images_total":         dash.Images.Total, "images_size": dash.Images.Size,
-		"volumes": dash.Volumes, "networks": dash.Networks,
-		"services": dash.Services, "stacks": dash.Stacks,
-	}); err != nil {
-		return err
-	}
-
-	d.SetID(strconv.Itoa(envID) + "/dashboard")
+	m.ContainersTotal = types.Int64Value(int64(dash.Containers.Total))
+	m.ContainersRunning = types.Int64Value(int64(dash.Containers.Running))
+	m.ContainersStopped = types.Int64Value(int64(dash.Containers.Stopped))
+	m.ContainersHealthy = types.Int64Value(int64(dash.Containers.Healthy))
+	m.ContainersUnhealthy = types.Int64Value(int64(dash.Containers.Unhealthy))
+	m.ImagesTotal = types.Int64Value(int64(dash.Images.Total))
+	m.ImagesSize = types.Int64Value(int64(dash.Images.Size))
+	m.Volumes = types.Int64Value(int64(dash.Volumes))
+	m.Networks = types.Int64Value(int64(dash.Networks))
+	m.Services = types.Int64Value(int64(dash.Services))
+	m.Stacks = types.Int64Value(int64(dash.Stacks))
+	m.ID = idValue(strconv.FormatInt(envID, 10) + "/dashboard")
 	return nil
 }

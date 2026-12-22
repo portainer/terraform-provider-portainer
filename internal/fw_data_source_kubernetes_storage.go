@@ -27,27 +27,32 @@ type k8sStorageClass struct {
 	CreationDate         string            `json:"creationDate"`
 }
 
-// stringMap turns a map of strings into the interface map the schema takes.
-func stringMap(source map[string]string) map[string]interface{} {
-	out := make(map[string]interface{}, len(source))
-	for k, v := range source {
-		out[k] = v
-	}
-	return out
+// kubernetesStorageClassDSModel is one entry of storage_classes.
+type kubernetesStorageClassDSModel struct {
+	Name                 string            `tfsdk:"name"`
+	Provisioner          string            `tfsdk:"provisioner"`
+	ReclaimPolicy        string            `tfsdk:"reclaim_policy"`
+	IsDefault            bool              `tfsdk:"is_default"`
+	AllowVolumeExpansion bool              `tfsdk:"allow_volume_expansion"`
+	MountOptions         []string          `tfsdk:"mount_options"`
+	Parameters           map[string]string `tfsdk:"parameters"`
+	Labels               map[string]string `tfsdk:"labels"`
+	Annotations          map[string]string `tfsdk:"annotations"`
+	CreationDate         string            `tfsdk:"creation_date"`
 }
 
-func (s k8sStorageClass) fields() map[string]interface{} {
-	return map[string]interface{}{
-		"name":                   s.Name,
-		"provisioner":            s.Provisioner,
-		"reclaim_policy":         s.ReclaimPolicy,
-		"is_default":             s.IsDefault,
-		"allow_volume_expansion": s.AllowVolumeExpansion,
-		"mount_options":          s.MountOptions,
-		"parameters":             stringMap(s.Parameters),
-		"labels":                 stringMap(s.Labels),
-		"annotations":            stringMap(s.Annotations),
-		"creation_date":          s.CreationDate,
+func (s k8sStorageClass) toModel() kubernetesStorageClassDSModel {
+	return kubernetesStorageClassDSModel{
+		Name:                 s.Name,
+		Provisioner:          s.Provisioner,
+		ReclaimPolicy:        s.ReclaimPolicy,
+		IsDefault:            s.IsDefault,
+		AllowVolumeExpansion: s.AllowVolumeExpansion,
+		MountOptions:         k8sDSList(s.MountOptions),
+		Parameters:           k8sDSStringMapOf(s.Parameters),
+		Labels:               k8sDSStringMapOf(s.Labels),
+		Annotations:          k8sDSStringMapOf(s.Annotations),
+		CreationDate:         s.CreationDate,
 	}
 }
 
@@ -69,11 +74,17 @@ func newKubernetesStorageClassesDataSource() datasource.DataSource {
 				k8sDSField{"creation_date", types.StringType, "When the storage class was created."},
 			),
 		},
-	}, nil, kubernetesStorageClassesRead)
+	}, kubernetesStorageClassesRead)
 }
 
-func kubernetesStorageClassesRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
+type kubernetesStorageClassesDSModel struct {
+	ID             types.String                    `tfsdk:"id"`
+	EndpointID     types.Int64                     `tfsdk:"endpoint_id"`
+	StorageClasses []kubernetesStorageClassDSModel `tfsdk:"storage_classes"`
+}
+
+func kubernetesStorageClassesRead(ctx context.Context, client *APIClient, m *kubernetesStorageClassesDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
 
 	var classes []k8sStorageClass
 	listURL := fmt.Sprintf("%s/kubernetes/%d/storage_classes", client.Endpoint, endpointID)
@@ -81,15 +92,13 @@ func kubernetesStorageClassesRead(ctx context.Context, client *APIClient, d *k8s
 		return fmt.Errorf("failed to list the storage classes of environment %d: %w", endpointID, err)
 	}
 
-	entries := make([]interface{}, 0, len(classes))
+	entries := make([]kubernetesStorageClassDSModel, 0, len(classes))
 	for _, class := range classes {
-		entries = append(entries, class.fields())
+		entries = append(entries, class.toModel())
 	}
 
-	if err := d.SetFields(map[string]interface{}{"storage_classes": entries}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-storage-classes-%d", endpointID))
+	m.StorageClasses = entries
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-storage-classes-%d", endpointID))
 	return nil
 }
 
@@ -112,12 +121,27 @@ func newKubernetesStorageClassDataSource() datasource.DataSource {
 			"annotations":            k8sDSComputedStringMap("Annotations on the storage class."),
 			"creation_date":          k8sDSComputedString("When the storage class was created."),
 		},
-	}, nil, kubernetesStorageClassRead)
+	}, kubernetesStorageClassRead)
 }
 
-func kubernetesStorageClassRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
-	name := d.Get("name").(string)
+type kubernetesStorageClassDetailDSModel struct {
+	ID                   types.String      `tfsdk:"id"`
+	EndpointID           types.Int64       `tfsdk:"endpoint_id"`
+	Name                 types.String      `tfsdk:"name"`
+	ProvisionerName      types.String      `tfsdk:"provisioner_name"`
+	ReclaimPolicy        types.String      `tfsdk:"reclaim_policy"`
+	IsDefault            types.Bool        `tfsdk:"is_default"`
+	AllowVolumeExpansion types.Bool        `tfsdk:"allow_volume_expansion"`
+	MountOptions         []string          `tfsdk:"mount_options"`
+	Parameters           map[string]string `tfsdk:"parameters"`
+	Labels               map[string]string `tfsdk:"labels"`
+	Annotations          map[string]string `tfsdk:"annotations"`
+	CreationDate         types.String      `tfsdk:"creation_date"`
+}
+
+func kubernetesStorageClassRead(ctx context.Context, client *APIClient, m *kubernetesStorageClassDetailDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	name := m.Name.ValueString()
 
 	var class k8sStorageClass
 	classURL := fmt.Sprintf("%s/kubernetes/%d/storage_classes/%s", client.Endpoint, endpointID, url.PathEscape(name))
@@ -125,16 +149,19 @@ func kubernetesStorageClassRead(ctx context.Context, client *APIClient, d *k8sDS
 		return fmt.Errorf("failed to read storage class %s: %w", name, err)
 	}
 
-	fields := class.fields()
 	// The name is an argument, so a response is never allowed to rewrite it.
-	delete(fields, "name")
 	// See the schema: the top-level attribute cannot be called "provisioner".
-	fields["provisioner_name"] = fields["provisioner"]
-	delete(fields, "provisioner")
-	if err := d.SetFields(fields); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-storage-class-%d-%s", endpointID, name))
+	c := class.toModel()
+	m.ProvisionerName = types.StringValue(c.Provisioner)
+	m.ReclaimPolicy = types.StringValue(c.ReclaimPolicy)
+	m.IsDefault = types.BoolValue(c.IsDefault)
+	m.AllowVolumeExpansion = types.BoolValue(c.AllowVolumeExpansion)
+	m.MountOptions = c.MountOptions
+	m.Parameters = c.Parameters
+	m.Labels = c.Labels
+	m.Annotations = c.Annotations
+	m.CreationDate = types.StringValue(c.CreationDate)
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-storage-class-%d-%s", endpointID, name))
 	return nil
 }
 
@@ -157,22 +184,40 @@ type k8sPersistentVolumeClaim struct {
 	CreationDate             string            `json:"creationDate"`
 }
 
-func (c k8sPersistentVolumeClaim) fields() map[string]interface{} {
-	return map[string]interface{}{
-		"id":                          c.ID,
-		"name":                        c.Name,
-		"namespace":                   c.Namespace,
-		"phase":                       c.Phase,
-		"storage_class":               c.StorageClass,
-		"storage_request":             c.StorageRequest,
-		"storage":                     int(c.Storage),
-		"volume_name":                 c.VolumeName,
-		"volume_mode":                 c.VolumeMode,
-		"access_modes":                c.AccessModes,
-		"human_readable_access_modes": c.HumanReadableAccessModes,
-		"owning_applications":         c.OwningApplications,
-		"labels":                      stringMap(c.Labels),
-		"creation_date":               c.CreationDate,
+// kubernetesPVCDSModel is one entry of claims.
+type kubernetesPVCDSModel struct {
+	ID                       string            `tfsdk:"id"`
+	Name                     string            `tfsdk:"name"`
+	Namespace                string            `tfsdk:"namespace"`
+	Phase                    string            `tfsdk:"phase"`
+	StorageClass             string            `tfsdk:"storage_class"`
+	StorageRequest           string            `tfsdk:"storage_request"`
+	Storage                  int64             `tfsdk:"storage"`
+	VolumeName               string            `tfsdk:"volume_name"`
+	VolumeMode               string            `tfsdk:"volume_mode"`
+	AccessModes              []string          `tfsdk:"access_modes"`
+	HumanReadableAccessModes []string          `tfsdk:"human_readable_access_modes"`
+	OwningApplications       []string          `tfsdk:"owning_applications"`
+	Labels                   map[string]string `tfsdk:"labels"`
+	CreationDate             string            `tfsdk:"creation_date"`
+}
+
+func (c k8sPersistentVolumeClaim) toModel() kubernetesPVCDSModel {
+	return kubernetesPVCDSModel{
+		ID:                       c.ID,
+		Name:                     c.Name,
+		Namespace:                c.Namespace,
+		Phase:                    c.Phase,
+		StorageClass:             c.StorageClass,
+		StorageRequest:           c.StorageRequest,
+		Storage:                  c.Storage,
+		VolumeName:               c.VolumeName,
+		VolumeMode:               c.VolumeMode,
+		AccessModes:              k8sDSList(c.AccessModes),
+		HumanReadableAccessModes: k8sDSList(c.HumanReadableAccessModes),
+		OwningApplications:       k8sDSList(c.OwningApplications),
+		Labels:                   k8sDSStringMapOf(c.Labels),
+		CreationDate:             c.CreationDate,
 	}
 }
 
@@ -201,12 +246,19 @@ func newKubernetesPersistentVolumeClaimsDataSource() datasource.DataSource {
 				k8sDSField{"creation_date", types.StringType, "When the claim was created."},
 			),
 		},
-	}, nil, kubernetesPersistentVolumeClaimsRead)
+	}, kubernetesPersistentVolumeClaimsRead)
 }
 
-func kubernetesPersistentVolumeClaimsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
-	namespace := d.Get("namespace").(string)
+type kubernetesPVCsDSModel struct {
+	ID         types.String           `tfsdk:"id"`
+	EndpointID types.Int64            `tfsdk:"endpoint_id"`
+	Namespace  types.String           `tfsdk:"namespace"`
+	Claims     []kubernetesPVCDSModel `tfsdk:"claims"`
+}
+
+func kubernetesPersistentVolumeClaimsRead(ctx context.Context, client *APIClient, m *kubernetesPVCsDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	namespace := m.Namespace.ValueString()
 
 	listURL := fmt.Sprintf("%s/kubernetes/%d/persistent_volume_claims", client.Endpoint, endpointID)
 	if namespace != "" {
@@ -219,15 +271,13 @@ func kubernetesPersistentVolumeClaimsRead(ctx context.Context, client *APIClient
 		return fmt.Errorf("failed to list the persistent volume claims of environment %d: %w", endpointID, err)
 	}
 
-	entries := make([]interface{}, 0, len(claims))
+	entries := make([]kubernetesPVCDSModel, 0, len(claims))
 	for _, claim := range claims {
-		entries = append(entries, claim.fields())
+		entries = append(entries, claim.toModel())
 	}
 
-	if err := d.SetFields(map[string]interface{}{"claims": entries}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-pvcs-%d-%s", endpointID, namespace))
+	m.Claims = entries
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-pvcs-%d-%s", endpointID, namespace))
 	return nil
 }
 
@@ -253,13 +303,31 @@ func newKubernetesPersistentVolumeClaimDataSource() datasource.DataSource {
 			"labels":                      k8sDSComputedStringMap("Labels on the claim."),
 			"creation_date":               k8sDSComputedString("When the claim was created."),
 		},
-	}, nil, kubernetesPersistentVolumeClaimRead)
+	}, kubernetesPersistentVolumeClaimRead)
 }
 
-func kubernetesPersistentVolumeClaimRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
-	namespace := d.Get("namespace").(string)
-	name := d.Get("name").(string)
+type kubernetesPVCDetailDSModel struct {
+	ID                       types.String      `tfsdk:"id"`
+	EndpointID               types.Int64       `tfsdk:"endpoint_id"`
+	Namespace                types.String      `tfsdk:"namespace"`
+	Name                     types.String      `tfsdk:"name"`
+	Phase                    types.String      `tfsdk:"phase"`
+	StorageClass             types.String      `tfsdk:"storage_class"`
+	StorageRequest           types.String      `tfsdk:"storage_request"`
+	Storage                  types.Int64       `tfsdk:"storage"`
+	VolumeName               types.String      `tfsdk:"volume_name"`
+	VolumeMode               types.String      `tfsdk:"volume_mode"`
+	AccessModes              []string          `tfsdk:"access_modes"`
+	HumanReadableAccessModes []string          `tfsdk:"human_readable_access_modes"`
+	OwningApplications       []string          `tfsdk:"owning_applications"`
+	Labels                   map[string]string `tfsdk:"labels"`
+	CreationDate             types.String      `tfsdk:"creation_date"`
+}
+
+func kubernetesPersistentVolumeClaimRead(ctx context.Context, client *APIClient, m *kubernetesPVCDetailDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	namespace := m.Namespace.ValueString()
+	name := m.Name.ValueString()
 
 	var claim k8sPersistentVolumeClaim
 	claimURL := fmt.Sprintf("%s/kubernetes/%d/namespaces/%s/persistent_volume_claims/%s",
@@ -268,14 +336,20 @@ func kubernetesPersistentVolumeClaimRead(ctx context.Context, client *APIClient,
 		return fmt.Errorf("failed to read persistent volume claim %s/%s: %w", namespace, name, err)
 	}
 
-	fields := claim.fields()
 	// name and namespace are arguments, so a response never rewrites them.
-	delete(fields, "name")
-	delete(fields, "namespace")
-	if err := d.SetFields(fields); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-pvc-%d-%s-%s", endpointID, namespace, name))
+	c := claim.toModel()
+	m.Phase = types.StringValue(c.Phase)
+	m.StorageClass = types.StringValue(c.StorageClass)
+	m.StorageRequest = types.StringValue(c.StorageRequest)
+	m.Storage = types.Int64Value(c.Storage)
+	m.VolumeName = types.StringValue(c.VolumeName)
+	m.VolumeMode = types.StringValue(c.VolumeMode)
+	m.AccessModes = c.AccessModes
+	m.HumanReadableAccessModes = c.HumanReadableAccessModes
+	m.OwningApplications = c.OwningApplications
+	m.Labels = c.Labels
+	m.CreationDate = types.StringValue(c.CreationDate)
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-pvc-%d-%s-%s", endpointID, namespace, name))
 	return nil
 }
 
@@ -291,19 +365,28 @@ func newKubernetesVolumesDataSource() datasource.DataSource {
 			// flattened into attributes that could go stale.
 			"volumes": k8sDSComputedString("The volumes as Portainer returns them, encoded as JSON. Decode it with `jsondecode()`. Use `portainer_kubernetes_volume` for a typed view of one volume."),
 		},
-	}, map[string]interface{}{"with_applications": false}, kubernetesVolumesRead)
+	}, kubernetesVolumesRead)
 }
 
-func kubernetesVolumesRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
-	namespace := d.Get("namespace").(string)
+type kubernetesVolumesDSModel struct {
+	ID               types.String `tfsdk:"id"`
+	EndpointID       types.Int64  `tfsdk:"endpoint_id"`
+	Namespace        types.String `tfsdk:"namespace"`
+	WithApplications types.Bool   `tfsdk:"with_applications"`
+	Volumes          types.String `tfsdk:"volumes"`
+}
+
+func kubernetesVolumesRead(ctx context.Context, client *APIClient, m *kubernetesVolumesDSModel) error {
+	k8sDSDefaultFalse(&m.WithApplications)
+	endpointID := m.EndpointID.ValueInt64()
+	namespace := m.Namespace.ValueString()
 
 	listURL := fmt.Sprintf("%s/kubernetes/%d/volumes", client.Endpoint, endpointID)
 	if namespace != "" {
 		listURL = fmt.Sprintf("%s/kubernetes/%d/namespaces/%s/volumes",
 			client.Endpoint, endpointID, url.PathEscape(namespace))
 	}
-	if d.Get("with_applications").(bool) {
+	if m.WithApplications.ValueBool() {
 		listURL += "?withApplications=true"
 	}
 
@@ -312,10 +395,8 @@ func kubernetesVolumesRead(ctx context.Context, client *APIClient, d *k8sDSData)
 		return fmt.Errorf("failed to list the volumes of environment %d: %w", endpointID, err)
 	}
 
-	if err := d.SetFields(map[string]interface{}{"volumes": string(body)}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-volumes-%d-%s", endpointID, namespace))
+	m.Volumes = types.StringValue(string(body))
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-volumes-%d-%s", endpointID, namespace))
 	return nil
 }
 
@@ -340,13 +421,29 @@ func newKubernetesVolumeDataSource() datasource.DataSource {
 			// this carries the rest.
 			"details": k8sDSComputedString("The whole response as Portainer returns it, encoded as JSON. Decode it with `jsondecode()` for anything the attributes above do not cover."),
 		},
-	}, nil, kubernetesVolumeRead)
+	}, kubernetesVolumeRead)
 }
 
-func kubernetesVolumeRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
-	namespace := d.Get("namespace").(string)
-	volume := d.Get("volume").(string)
+type kubernetesVolumeDSModel struct {
+	ID                            types.String `tfsdk:"id"`
+	EndpointID                    types.Int64  `tfsdk:"endpoint_id"`
+	Namespace                     types.String `tfsdk:"namespace"`
+	Volume                        types.String `tfsdk:"volume"`
+	PersistentVolumeName          types.String `tfsdk:"persistent_volume_name"`
+	PersistentVolumeStatus        types.String `tfsdk:"persistent_volume_status"`
+	PersistentVolumeReclaimPolicy types.String `tfsdk:"persistent_volume_reclaim_policy"`
+	ClaimName                     types.String `tfsdk:"claim_name"`
+	ClaimPhase                    types.String `tfsdk:"claim_phase"`
+	ClaimStorageRequest           types.String `tfsdk:"claim_storage_request"`
+	StorageClassName              types.String `tfsdk:"storage_class_name"`
+	StorageClassProvisioner       types.String `tfsdk:"storage_class_provisioner"`
+	Details                       types.String `tfsdk:"details"`
+}
+
+func kubernetesVolumeRead(ctx context.Context, client *APIClient, m *kubernetesVolumeDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	namespace := m.Namespace.ValueString()
+	volume := m.Volume.ValueString()
 
 	var info struct {
 		PersistentVolume struct {
@@ -378,19 +475,15 @@ func kubernetesVolumeRead(ctx context.Context, client *APIClient, d *k8sDSData) 
 		return fmt.Errorf("failed to parse volume %s/%s: %w", namespace, volume, err)
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"persistent_volume_name":           info.PersistentVolume.Name,
-		"persistent_volume_status":         info.PersistentVolume.Status,
-		"persistent_volume_reclaim_policy": info.PersistentVolume.ReclaimPolicy,
-		"claim_name":                       info.PersistentVolumeClaim.Name,
-		"claim_phase":                      info.PersistentVolumeClaim.Phase,
-		"claim_storage_request":            info.PersistentVolumeClaim.StorageRequest,
-		"storage_class_name":               info.StorageClass.Name,
-		"storage_class_provisioner":        info.StorageClass.Provisioner,
-		"details":                          string(body),
-	}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-volume-%d-%s-%s", endpointID, namespace, volume))
+	m.PersistentVolumeName = types.StringValue(info.PersistentVolume.Name)
+	m.PersistentVolumeStatus = types.StringValue(info.PersistentVolume.Status)
+	m.PersistentVolumeReclaimPolicy = types.StringValue(info.PersistentVolume.ReclaimPolicy)
+	m.ClaimName = types.StringValue(info.PersistentVolumeClaim.Name)
+	m.ClaimPhase = types.StringValue(info.PersistentVolumeClaim.Phase)
+	m.ClaimStorageRequest = types.StringValue(info.PersistentVolumeClaim.StorageRequest)
+	m.StorageClassName = types.StringValue(info.StorageClass.Name)
+	m.StorageClassProvisioner = types.StringValue(info.StorageClass.Provisioner)
+	m.Details = types.StringValue(string(body))
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-volume-%d-%s-%s", endpointID, namespace, volume))
 	return nil
 }

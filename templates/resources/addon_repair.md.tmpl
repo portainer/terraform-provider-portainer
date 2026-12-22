@@ -15,15 +15,7 @@ Reissues the credential an installed addon authenticates to Portainer with. Run 
 
 ## Example Usage
 
-```hcl
-resource "portainer_addon_repair" "portal" {
-  addon_id = portainer_addon.portal.addon_id
-
-  triggers = {
-    health = portainer_addon.portal.health_status
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_addon_repair/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

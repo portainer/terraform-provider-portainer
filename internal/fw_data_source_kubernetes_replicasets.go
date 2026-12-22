@@ -38,12 +38,35 @@ func newKubernetesReplicaSetsDataSource() datasource.DataSource {
 				k8sDSField{"creation_timestamp", types.StringType, "RFC3339 creation timestamp of the replica set."},
 			),
 		},
-	}, nil, kubernetesReplicaSetsRead)
+	}, kubernetesReplicaSetsRead)
 }
 
-func kubernetesReplicaSetsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
-	namespace := d.Get("namespace").(string)
+type kubernetesReplicaSetsDSModel struct {
+	ID            types.String                  `tfsdk:"id"`
+	EnvironmentID types.Int64                   `tfsdk:"environment_id"`
+	Namespace     types.String                  `tfsdk:"namespace"`
+	Deployment    types.String                  `tfsdk:"deployment"`
+	LabelSelector types.String                  `tfsdk:"label_selector"`
+	FieldSelector types.String                  `tfsdk:"field_selector"`
+	ReplicaSets   []kubernetesReplicaSetDSModel `tfsdk:"replicasets"`
+}
+
+type kubernetesReplicaSetDSModel struct {
+	Name                 string            `tfsdk:"name"`
+	Namespace            string            `tfsdk:"namespace"`
+	Revision             int               `tfsdk:"revision"`
+	Labels               map[string]string `tfsdk:"labels"`
+	Images               []string          `tfsdk:"images"`
+	Replicas             int               `tfsdk:"replicas"`
+	ReadyReplicas        int               `tfsdk:"ready_replicas"`
+	AvailableReplicas    int               `tfsdk:"available_replicas"`
+	FullyLabeledReplicas int               `tfsdk:"fully_labeled_replicas"`
+	CreationTimestamp    string            `tfsdk:"creation_timestamp"`
+}
+
+func kubernetesReplicaSetsRead(ctx context.Context, client *APIClient, m *kubernetesReplicaSetsDSModel) error {
+	envID := m.EnvironmentID.ValueInt64()
+	namespace := m.Namespace.ValueString()
 
 	var result struct {
 		Items []struct {
@@ -73,20 +96,16 @@ func kubernetesReplicaSetsRead(ctx context.Context, client *APIClient, d *k8sDSD
 	}
 
 	path := fmt.Sprintf("/kubernetes/%d/namespaces/%s/replicasets", envID, namespace)
-	query := kubernetesListQueryFW(d, map[string]string{"deployment": d.Get("deployment").(string)})
+	query := kubernetesListQuery(m.LabelSelector, m.FieldSelector, map[string]string{"deployment": m.Deployment.ValueString()})
 	if err := doJSON(ctx, client, http.MethodGet, client.Endpoint+path+query, nil, &result); err != nil {
 		return fmt.Errorf("failed to list Kubernetes replica sets in namespace %q: %w", namespace, err)
 	}
 
-	replicaSets := make([]map[string]interface{}, len(result.Items))
+	replicaSets := make([]kubernetesReplicaSetDSModel, len(result.Items))
 	for i, rs := range result.Items {
 		images := make([]string, len(rs.Spec.Template.Spec.Containers))
 		for j, c := range rs.Spec.Template.Spec.Containers {
 			images[j] = c.Image
-		}
-		labels := rs.Metadata.Labels
-		if labels == nil {
-			labels = map[string]string{}
 		}
 		replicas := 1
 		if rs.Spec.Replicas != nil {
@@ -101,24 +120,21 @@ func kubernetesReplicaSetsRead(ctx context.Context, client *APIClient, d *k8sDSD
 			}
 		}
 
-		replicaSets[i] = map[string]interface{}{
-			"name":                   rs.Metadata.Name,
-			"namespace":              rs.Metadata.Namespace,
-			"revision":               revision,
-			"labels":                 labels,
-			"images":                 images,
-			"replicas":               replicas,
-			"ready_replicas":         rs.Status.ReadyReplicas,
-			"available_replicas":     rs.Status.AvailableReplicas,
-			"fully_labeled_replicas": rs.Status.FullyLabeledReplicas,
-			"creation_timestamp":     rs.Metadata.CreationTimestamp,
+		replicaSets[i] = kubernetesReplicaSetDSModel{
+			Name:                 rs.Metadata.Name,
+			Namespace:            rs.Metadata.Namespace,
+			Revision:             revision,
+			Labels:               k8sDSStringMapOf(rs.Metadata.Labels),
+			Images:               images,
+			Replicas:             replicas,
+			ReadyReplicas:        rs.Status.ReadyReplicas,
+			AvailableReplicas:    rs.Status.AvailableReplicas,
+			FullyLabeledReplicas: rs.Status.FullyLabeledReplicas,
+			CreationTimestamp:    rs.Metadata.CreationTimestamp,
 		}
 	}
 
-	if err := d.Set("replicasets", replicaSets); err != nil {
-		return err
-	}
-
-	d.SetID(fmt.Sprintf("%d/%s/replicasets", envID, namespace))
+	m.ReplicaSets = replicaSets
+	m.ID = types.StringValue(fmt.Sprintf("%d/%s/replicasets", envID, namespace))
 	return nil
 }

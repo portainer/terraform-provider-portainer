@@ -3,13 +3,21 @@
 Finds existing Portainer objects with `terraform query` and imports them by
 resource identity.
 
-- `portainer.tfquery.hcl` lists tags, environments, users, teams, environment
-  groups, Edge groups, registries, custom templates and webhooks, plus the
-  Docker networks, volumes and secrets and the stacks of one environment
-  (`docker_endpoint_id`).
-- It also lists Kubernetes Deployments, ConfigMaps and ClusterRoles of one
-  Kubernetes environment (`kubernetes_endpoint_id`) and the Edge stacks and
-  jobs.
+- `portainer.tfquery.hcl` has a `list` block for every list resource of the
+  provider: tags, environments, users, teams, team memberships, environment
+  groups and their access, Edge groups, stacks, jobs, configurations and
+  update schedules, registries and their access, custom templates, webhooks,
+  GitOps sources and workflows, shared git credentials, cloud credentials,
+  add-ons, alert rules, policies, OIDC clients, D2K environments and KubeSolo
+  offline bundles.
+- Docker networks, volumes, secrets, configs, nodes and plugins and the
+  stacks are listed for one environment (`docker_endpoint_id`), the Helm
+  repositories for one user (`user_id`).
+- Kubernetes objects (applications, cron jobs, jobs, service accounts,
+  ConfigMaps, secrets, services, roles and bindings, storage classes,
+  volumes, namespaces, Helm releases, Ingresses, PersistentVolumes, Gateway
+  API Gateways and HTTPRoutes, scoped kubeconfigs) are listed for one
+  Kubernetes environment (`kubernetes_endpoint_id`).
 - `main.tf` has a commented `import` block that imports a tag by identity.
 
 ## Requirements

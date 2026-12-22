@@ -17,12 +17,12 @@ It also optionally allows setting the state of the configuration after creation 
 
 ```hcl
 resource "portainer_edge_configurations" "example_edge_configuration" {
-  name            = "Test Edge Config"
-  type            = "general"
-  category        = "configuration"
-  base_dir        = "/etc/some/path/of/edge/config"                        # optional
-  edge_group_ids  = [1]                                                    # optional
-  file_path       = "${path.module}/config.zip"
+  name           = "Test Edge Config"
+  type           = "general"
+  category       = "configuration"
+  base_dir       = "/etc/some/path/of/edge/config" # optional
+  edge_group_ids = [1]                             # optional
+  file_path      = "${path.module}/config.zip"
 }
 ```
 - [Example on GitHub](https://github.com/portainer/terraform-provider-portainer/tree/main/examples/edge_configurations)
@@ -80,7 +80,7 @@ Terraform 1.12 and later can also import by resource identity: the object's nume
 
 ```hcl
 import {
-  to       = portainer_edge_configurations.example
+  to = portainer_edge_configurations.example
   identity = {
     id = "42"
   }

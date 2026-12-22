@@ -12,12 +12,7 @@ The `portainer_licenses` resource allows you to attach license keys to your Port
 > Currently working only for Portainer BE edition
 
 ## Example Usage
-```hcl
-resource "portainer_licenses" "example" {
-  key   = "your-license-key-here"
-  force = true # optional
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_licenses/resource.tf" }}
 ## Lifecycle & Behavior
 Apply and update licenses key by:
 ```sh
@@ -33,12 +28,7 @@ terraform destroy
 
 To keep the key out of Terraform state, pass it write-only (Terraform 1.11+):
 
-```hcl
-resource "portainer_licenses" "example" {
-  key_wo         = var.license_key
-  key_wo_version = 1
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_licenses/resource-lifecycle-behavior.tf" }}
 
 The resource ID is the SHA-256 of the key, so an imported license or one attached with `key_wo` is still found and removed on destroy.
 
@@ -52,6 +42,4 @@ The resource ID is the SHA-256 of the key, so an imported license or one attache
 
 Licenses can be imported using their resource ID, which is the SHA-256 hex digest of the license key:
 
-```shell
-terraform import portainer_licenses.example 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
-```
+{{ codefile "shell" "examples/resources/portainer_licenses/import.sh" }}

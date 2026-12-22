@@ -25,7 +25,6 @@ resource "portainer_docker_node" "example" {
     foo = "barrerun"
   }
 }
-
 ```
 
 ## Lifecycle & Behavior
@@ -89,7 +88,7 @@ Terraform 1.12 and later can also import by resource identity: the environment I
 
 ```hcl
 import {
-  to       = portainer_docker_node.example
+  to = portainer_docker_node.example
   identity = {
     endpoint_id = 1
     node_id     = "ktnbjxoalbkvbvedmg1urrz8h"

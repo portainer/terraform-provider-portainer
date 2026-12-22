@@ -13,12 +13,7 @@ The `portainer_kubernetes_clusterrole` resource allows you to deploy one-off Kub
 
 ## Example Usage
 ### Create Kubernetes Clusterrole from YAML
-```hcl
-resource "portainer_kubernetes_clusterrole" "example" {
-  endpoint_id = 4
-  manifest    = file("${path.module}/clusterrole.yaml")
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_clusterrole/resource.tf" }}
 
 ## Lifecycle & Behavior
 The Clusterrole is created via the Portainer Kubernetes API.
@@ -48,9 +43,7 @@ terraform destroy
 
 Kubernetes ClusterRole resources can be imported using the composite ID `endpointID:name`:
 
-```shell
-terraform import portainer_kubernetes_clusterrole.example 1:my-clusterrole
-```
+{{ codefile "shell" "examples/resources/portainer_kubernetes_clusterrole/import.sh" }}
 
 After import, set the `manifest` field in config to match the live object — Read only confirms the resource exists and restores identity fields, it does not reconstruct the manifest. If `manifest` is left blank after import, the next `terraform apply` treats the configured manifest as a change and updates the live object in place to match it.
 
@@ -58,14 +51,6 @@ After import, set the `manifest` field in config to match the live object — Re
 
 Terraform 1.12 and later can also import by resource identity: `endpoint_id` and `name`, the parts of the import ID, in an `import` block. The ID string above keeps working.
 
-```hcl
-import {
-  to       = portainer_kubernetes_clusterrole.example
-  identity = {
-    endpoint_id = 1
-    name        = "my-object"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_clusterrole/import-by-identity.tf" }}
 
 As with the ID, `manifest` is not read back by the import. `terraform query` (Terraform 1.14+) with the [`portainer_kubernetes_clusterrole` list resource](../list-resources/kubernetes_clusterrole.md) finds the objects to import and, with `include_resource = true`, fills `manifest` from the live object, so `terraform query -generate-config-out=generated.tf` writes a usable configuration. The identity is stored in the state from v3.1.0 on and follows an in-place rename or namespace change; state written by v3.0.0 gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

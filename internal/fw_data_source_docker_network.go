@@ -6,13 +6,10 @@ import (
 	"net/http"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var newDockerNetworkDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_docker_network",
-	schema:     dsDockerNetworkSchema,
-	read:       dsDockerNetworkRead,
-})
+var newDockerNetworkDataSource = newModelDataSource("docker_network", dsDockerNetworkSchema, dsDockerNetworkRead)
 
 func dsDockerNetworkSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -26,9 +23,17 @@ func dsDockerNetworkSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsDockerNetworkRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	endpointID := dkInt(d, "endpoint_id")
-	name := dkString(d, "name")
+type dsDockerNetworkModel struct {
+	ID         types.String `tfsdk:"id"`
+	Driver     types.String `tfsdk:"driver"`
+	EndpointID types.Int64  `tfsdk:"endpoint_id"`
+	Name       types.String `tfsdk:"name"`
+	Scope      types.String `tfsdk:"scope"`
+}
+
+func dsDockerNetworkRead(ctx context.Context, client *APIClient, m *dsDockerNetworkModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	name := m.Name.ValueString()
 
 	path := fmt.Sprintf("/endpoints/%d/docker/networks", endpointID)
 	var networks []struct {
@@ -43,13 +48,9 @@ func dsDockerNetworkRead(ctx context.Context, d *dkBag, client *APIClient) error
 
 	for _, n := range networks {
 		if n.Name == name {
-			d.SetID(n.ID)
-			if err := d.Set("driver", n.Driver); err != nil {
-				return err
-			}
-			if err := d.Set("scope", n.Scope); err != nil {
-				return err
-			}
+			m.ID = idValue(n.ID)
+			m.Driver = types.StringValue(n.Driver)
+			m.Scope = types.StringValue(n.Scope)
 			return nil
 		}
 	}

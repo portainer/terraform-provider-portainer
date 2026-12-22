@@ -17,29 +17,7 @@ The cluster needs the Gateway API CRDs and a Gateway API implementation (Envoy G
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_gateway_classes" "all" {
-  environment_id = 4
-}
-
-resource "portainer_kubernetes_gateway" "edge" {
-  environment_id = 4
-  namespace      = "web"
-  name           = "edge"
-  class_name     = data.portainer_kubernetes_gateway_classes.all.gateway_classes[0].name
-
-  listener {
-    name     = "http"
-    port     = 80
-    protocol = "HTTP"
-    hostname = "*.example.com"
-  }
-
-  labels = {
-    team = "web"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_gateway/resource.tf" }}
 
 ## Lifecycle & Behavior
 
@@ -62,6 +40,12 @@ resource "portainer_kubernetes_gateway" "edge" {
 
 Gateways can be imported with `<environment_id>:<namespace>:<name>`; every argument is read back from the cluster:
 
-```shell
-terraform import portainer_kubernetes_gateway.edge 4:web:edge
-```
+{{ codefile "shell" "examples/resources/portainer_kubernetes_gateway/import.sh" }}
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `environment_id`, `namespace` and `name`, the parts of the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_gateway/import-by-identity.tf" }}
+
+`terraform query` (Terraform 1.14+) with the [`portainer_kubernetes_gateway` list resource](../list-resources/kubernetes_gateway.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

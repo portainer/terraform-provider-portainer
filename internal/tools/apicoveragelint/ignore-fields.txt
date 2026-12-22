@@ -1,21 +1,89 @@
 # Request fields of covered Portainer API operations that the provider leaves
 # out, one "<METHOD> <path> <field>  # <reason>" per line. METHOD, path and
-# field may be "*"; fields compare case-insensitively. apicoveragelint fails on
-# any request field of a covered operation that the provider never sends and
-# that is not listed here. Remove a line once the field is sent; the tool
+# field may be "*"; fields compare case-insensitively. A nested field is
+# dotted, "Parent.Name" (array items are transparent: "Paths.PortName" is a
+# property of the items of Paths); in a field "*" matches one segment, or
+# everything below when it ends the pattern ("Parent.*"), and a leading "**."
+# matches any parents ("**.JobID"). apicoveragelint fails on any request field
+# of a covered operation that the request the provider sends to it never sets
+# and that is not listed here. Remove a line once the field is sent; the tool
 # notes entries that no longer match anything.
 
 # Deprecated by Portainer.
 *      *                                             RepositoryAuthorizationType # deprecated: Git sources (SourceID) replace it
 *      *                                             RepositoryProvider          # deprecated: Git sources (SourceID) replace it
+*      *                                             **.AuthorizationType        # deprecated with RepositoryAuthorizationType: Git sources (SourceID) replace it
+PUT    /edge_stacks/{id}/git                         Authentication.Provider     # deprecated with RepositoryProvider: Git sources (SourceID) replace it
+POST   /gitops/repo/file/preview                     provider                    # deprecated: use SourceID instead (spec)
+POST   /gitops/repo/files/search                     provider                    # deprecated: use SourceID instead (spec)
+POST   /gitops/repo/helm/values                      provider                    # deprecated: use SourceID instead (spec)
+POST   /gitops/repo/refs                             provider                    # deprecated: use SourceID instead (spec)
 
 # UI helpers, preferences and one-shot runtime actions, not declarative state.
 *      *                                             createdFromCustomTemplateID # UI bookkeeping/credential lookup from a custom template; the provider passes Git settings explicitly
 *      *                                             fromEdgeStack               # UI helper: reuse the Git credentials stored on an edge stack
 PUT    /endpoints/{id}                               IsSetStatusMessage          # UI status banner flag
+PUT    /endpoints/{id}                               StatusMessage               # UI status banner (with IsSetStatusMessage)
+PUT    /endpoints/{id}                               Status                      # up/down, measured by Portainer
 PUT    /users/{id}                                   Theme                       # per-user UI preference
 PUT    /stacks/{id}                                  RollbackTo                  # one-shot rollback action, not desired state
 PUT    /edge_stacks/{id}                             RollbackTo                  # one-shot rollback action, not desired state
 PATCH  /kubernetes/{id}/namespaces/{namespace}/deployments/{name} podAnnotations # the provider only reads deployments (scale); workloads are applied as manifests
 
-# Real gaps: fields a user would want to set. Implement, then remove the line.
+# Read-only or server-managed values that appear in request schemas.
+*      *                                             **.JobID                    # AutoUpdate.JobID: the id of Portainer's own polling job, set by the server
+POST   /kubernetes/{id}/namespaces/{namespace}/ingresses CreationDate            # set by Kubernetes
+POST   /kubernetes/{id}/namespaces/{namespace}/ingresses UID                     # set by Kubernetes
+POST   /kubernetes/{id}/namespaces/{namespace}/ingresses Type                    # derived by Portainer from the ingress class
+PUT    /kubernetes/{id}/namespaces/{namespace}/ingresses CreationDate            # set by Kubernetes
+PUT    /kubernetes/{id}/namespaces/{namespace}/ingresses UID                     # set by Kubernetes
+PUT    /kubernetes/{id}/namespaces/{namespace}/ingresses Type                    # derived by Portainer from the ingress class
+
+# Fields owned by another resource or request.
+PUT    /registries/{id}                              RegistryAccesses            # per-environment access is portainer_registry_access (PUT /endpoints/{id}/registries/{registryId}); sending it here would overwrite it
+POST   /stacks/create/standalone/string              Webhook                     # set by the follow-up PUT /stacks/{id} the provider sends after create (stack_webhook)
+POST   /stacks/create/swarm/string                   Webhook                     # set by the follow-up PUT /stacks/{id} the provider sends after create (stack_webhook)
+
+# Test and one-shot endpoints that share a schema with the settings they
+# test: the fields that only matter once saved have no effect on the test.
+POST   /backup/azure/execute                         cronRule                    # one-shot backup: the schedule belongs to POST /backup/azure/settings
+POST   /backup/azure/test                            cronRule                    # connection test: the schedule belongs to POST /backup/azure/settings
+POST   /gitops/sources/test                          administratorsOnly          # connection test: access control only matters for a saved source
+POST   /gitops/sources/test                          public                      # connection test: access control only matters for a saved source
+POST   /gitops/sources/test                          teamAccesses                # connection test: access control only matters for a saved source
+POST   /gitops/sources/test                          userAccesses                # connection test: access control only matters for a saved source
+POST   /gitops/sources/test                          interval                    # connection test: the polling interval only matters for a saved source
+POST   /gitops/sources/test                          name                        # connection test: the name only matters for a saved source
+POST   /gitops/sources/{id}/test                     interval                    # connection test: the polling interval only matters for a saved source
+POST   /gitops/sources/{id}/test                     name                        # connection test: the name only matters for a saved source
+POST   /ldap/check                                   LDAPSettings.SearchSettings # connection check: no search is run
+POST   /ldap/check                                   LDAPSettings.GroupSearchSettings # connection check: no search is run
+POST   /ldap/check                                   LDAPSettings.AdminGroupSearchSettings # connection check: no search is run
+POST   /ldap/admin-groups                            LDAPSettings.AdminAutoPopulate # what saved settings do on login; no effect on a directory query
+POST   /ldap/admin-groups                            LDAPSettings.AdminGroups # what saved settings do on login; no effect on a directory query
+POST   /ldap/admin-groups                            LDAPSettings.AutoCreateUsers # what saved settings do on login; no effect on a directory query
+POST   /ldap/check                                   LDAPSettings.AdminAutoPopulate # what saved settings do on login; no effect on a directory query
+POST   /ldap/check                                   LDAPSettings.AdminGroups # what saved settings do on login; no effect on a directory query
+POST   /ldap/check                                   LDAPSettings.AutoCreateUsers # what saved settings do on login; no effect on a directory query
+POST   /ldap/groups                                  LDAPSettings.AdminAutoPopulate # what saved settings do on login; no effect on a directory query
+POST   /ldap/groups                                  LDAPSettings.AdminGroups # what saved settings do on login; no effect on a directory query
+POST   /ldap/groups                                  LDAPSettings.AutoCreateUsers # what saved settings do on login; no effect on a directory query
+POST   /ldap/test                                    LDAPSettings.AdminAutoPopulate # what saved settings do on login; no effect on a directory query
+POST   /ldap/test                                    LDAPSettings.AdminGroups # what saved settings do on login; no effect on a directory query
+POST   /ldap/test                                    LDAPSettings.AutoCreateUsers # what saved settings do on login; no effect on a directory query
+POST   /ldap/users                                   LDAPSettings.AdminAutoPopulate # what saved settings do on login; no effect on a directory query
+POST   /ldap/users                                   LDAPSettings.AdminGroups # what saved settings do on login; no effect on a directory query
+POST   /ldap/users                                   LDAPSettings.AutoCreateUsers # what saved settings do on login; no effect on a directory query
+
+# Found by the v3.2.0 per-request and nested field check and left out on
+# purpose: another resource owns the value, or Portainer ignores it.
+# Real gaps a user would want to set go here marked "TODO <version>" until
+# implemented.
+POST   /endpoints                                    Gpus                        # owned by portainer_endpoint_settings (gpus block, PUT /endpoints/{id}/settings); a second owner on portainer_environment would fight it
+PUT    /endpoints/{id}                               Gpus                        # owned by portainer_endpoint_settings (gpus block, PUT /endpoints/{id}/settings); a second owner on portainer_environment would fight it
+PUT    /endpoints/{id}                               ChangeWindow                # owned by portainer_endpoint_settings (change_window block, PUT /endpoints/{id}/settings); a second owner would fight it
+PUT    /endpoints/{id}                               DeploymentOptions           # owned by portainer_endpoint_settings (deployment_options block, PUT /endpoints/{id}/settings); a second owner would fight it
+POST   /endpoints                                    KubeConfig                  # BE kubeconfig import (EndpointCreationType 6): Portainer derives the URL and type from the kubeconfig, which fits neither the required environment_address/type of portainer_environment nor its drift checks; candidate for a dedicated resource
+POST   /kubernetes/{id}/namespaces/{namespace}/ingresses Paths.PortName          # read-only: Portainer CE writes only Port as backend.service.port.number and ignores PortName; BE specs do not have it
+PUT    /kubernetes/{id}/namespaces/{namespace}/ingresses Paths.PortName          # read-only: Portainer CE writes only Port as backend.service.port.number and ignores PortName; BE specs do not have it
+POST   /registries                                   TLS                         # only seeds ManagementConfiguration.TLSConfig.TLS, which portainer_registry_configure (tls) owns (POST /registries/{id}/configure); a second owner on portainer_registry would fight it

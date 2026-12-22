@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_environment_config.cluster 4

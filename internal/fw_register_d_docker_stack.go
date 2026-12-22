@@ -7,6 +7,7 @@ func init() {
 		newStackResource,
 		newDeployResource,
 		newContainerExecResource,
+		newDockerContainerRecreateResource,
 		newDockerNodeResource,
 		newDockerNetworkResource,
 		newDockerImageResource,

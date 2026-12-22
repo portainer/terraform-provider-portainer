@@ -11,8 +11,8 @@ The `portainer_endpoint_settings` resource allows you to configure per-endpoint 
 ## Example Usage
 ```hcl
 resource "portainer_endpoint_settings" "example" {
-  endpoint_id               = 3
-  enable_gpu_management     = false
+  endpoint_id           = 3
+  enable_gpu_management = false
 
   security_settings {
     allow_bind_mounts            = true

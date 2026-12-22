@@ -101,6 +101,32 @@ func TestDeployResource_Standalone(t *testing.T) {
 	})
 }
 
+// TestDeployResource_ComposeStackOnSwarm: a Compose stack (type 2) on a
+// Swarm manager is updated as a standalone stack, not looked up among the
+// Swarm stacks.
+func TestDeployResource_ComposeStackOnSwarm(t *testing.T) {
+	t.Parallel()
+	f := newDkFake(t)
+	dkDeployFake(f, true)
+	f.json("GET", `/stacks`, http.StatusOK, []map[string]interface{}{{"Id": 4, "Name": "app", "Type": 2, "EndpointId": 1, "Env": []map[string]string{{"name": "TAG", "value": "1"}}}})
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{{
+			Config: f.provider() + dkDeployConfig,
+			Check: func(*terraform.State) error {
+				put := dkBody(t, f.last(t, "PUT", "/stacks/4"))
+				if put["pullImage"] != true || fmt.Sprint(put["env"]) != "[map[name:TAG value:2]]" {
+					return fmt.Errorf("unexpected stack update %v", put)
+				}
+				if len(f.requests("POST", "/endpoints/1/docker/services/app_web/update")) != 0 {
+					return fmt.Errorf("a Swarm service was updated for a Compose stack")
+				}
+				return nil
+			},
+		}},
+	})
+}
+
 func TestDeployResource_UpgradeFromV300(t *testing.T) {
 	t.Parallel()
 	f := newDkFake(t)

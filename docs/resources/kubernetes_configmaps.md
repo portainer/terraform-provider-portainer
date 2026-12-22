@@ -72,7 +72,7 @@ Terraform 1.12 and later can also import by resource identity: `endpoint_id`, `n
 
 ```hcl
 import {
-  to       = portainer_kubernetes_configmaps.example
+  to = portainer_kubernetes_configmaps.example
   identity = {
     endpoint_id = 1
     namespace   = "default"

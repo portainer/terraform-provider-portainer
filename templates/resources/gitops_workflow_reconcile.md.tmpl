@@ -15,15 +15,7 @@ Asks a GitOps workflow on the reconcile engine to read its sources again and eve
 
 ## Example Usage
 
-```hcl
-resource "portainer_gitops_workflow_reconcile" "now" {
-  workflow_id = portainer_gitops_workflow.apps.workflow_id
-
-  triggers = {
-    revision = var.source_revision
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_gitops_workflow_reconcile/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

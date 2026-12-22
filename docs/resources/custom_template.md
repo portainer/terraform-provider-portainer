@@ -32,29 +32,29 @@ resource "portainer_custom_template" "example_string" {
 ### Create Custom Template from local file
 ```hcl
 resource "portainer_custom_template" "example_file" {
-  title        = "nginx-file"
-  description  = "Template from file"
-  note         = "Note here"
-  platform     = 1
-  type         = 2
-  file_path    = "./templates/nginx.yml"
+  title       = "nginx-file"
+  description = "Template from file"
+  note        = "Note here"
+  platform    = 1
+  type        = 2
+  file_path   = "./templates/nginx.yml"
 }
 ```
 
 ### Create Custom Template from Git repository
 ```hcl
 resource "portainer_custom_template" "example_git" {
-  title                   = "nginx-git"
-  description             = "From Git"
-  note                    = "Git-based template"
-  platform                = 1
-  type                    = 2
-  repository_url          = "https://github.com/example/repo"
-  repository_username     = "gituser"
-  repository_password     = "supersecret"
-  repository_reference    = "refs/heads/main"
-  compose_file_path       = "docker-compose.yml"
-  tlsskip_verify          = false
+  title                = "nginx-git"
+  description          = "From Git"
+  note                 = "Git-based template"
+  platform             = 1
+  type                 = 2
+  repository_url       = "https://github.com/example/repo"
+  repository_username  = "gituser"
+  repository_password  = "supersecret"
+  repository_reference = "refs/heads/main"
+  compose_file_path    = "docker-compose.yml"
+  tlsskip_verify       = false
 }
 ```
 
@@ -207,7 +207,7 @@ Terraform 1.12 and later can also import by resource identity: the object's nume
 
 ```hcl
 import {
-  to       = portainer_custom_template.example
+  to = portainer_custom_template.example
   identity = {
     id = "9"
   }

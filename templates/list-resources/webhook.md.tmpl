@@ -15,25 +15,11 @@ The `portainer_webhook` list resource lists the Portainer service and container 
 
 ### List everything (`main.tfquery.hcl`)
 
-```hcl
-list "portainer_webhook" "all" {
-  provider = portainer
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_webhook/list-resource.tfquery.hcl" }}
 
 ### Filter and include the full resource
 
-```hcl
-list "portainer_webhook" "selected" {
-  provider         = portainer
-  include_resource = true
-
-  config {
-    endpoint_id = 1
-    resource_id = "my-service-id"
-  }
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_webhook/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
 
 ```shell
 terraform query

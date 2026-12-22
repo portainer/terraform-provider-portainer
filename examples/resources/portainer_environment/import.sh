@@ -1,0 +1,1 @@
+terraform import portainer_environment.example 7

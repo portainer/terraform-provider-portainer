@@ -15,13 +15,7 @@ When the catalog source cannot be reached, Portainer serves its last good copy. 
 
 ## Example Usage
 
-```hcl
-data "portainer_addon_catalog" "catalog" {}
-
-output "addon_charts" {
-  value = { for a in data.portainer_addon_catalog.catalog.addons : a.id => a.helm_chart_repository }
-}
-```
+{{ codefile "hcl" "examples/data_addon_catalog/resource.tf" }}
 
 ## Arguments Reference
 

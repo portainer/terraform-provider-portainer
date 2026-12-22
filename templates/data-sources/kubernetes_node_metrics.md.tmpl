@@ -11,16 +11,7 @@ Reads live resource usage of a single Kubernetes node from metrics-server.
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_node_metrics" "worker" {
-  environment_id = 1
-  node           = "worker-1"
-}
-
-output "worker_cpu" {
-  value = data.portainer_kubernetes_node_metrics.worker.cpu
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_node_metrics/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

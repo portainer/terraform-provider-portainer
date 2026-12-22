@@ -15,40 +15,7 @@ The `portainer_docker_plugin` resource allows installation and (optionally) enab
 
 ### Install and enable `rclone/docker-volume-rclone` plugin:
 
-```hcl
-resource "portainer_docker_plugin" "rclone" {
-  endpoint_id   = 3
-  remote        = "rclone/docker-volume-rclone"
-  name          = "rclone"
-  enable        = true
-  registry_auth = "e30=" # base64-encoded {}
-
-  settings {
-    name  = "network"
-    value = ["host"]
-  }
-
-  settings {
-    name  = "mount"
-    value = ["/var/lib/docker-plugins/rclone/config"]
-  }
-
-  settings {
-    name  = "mount"
-    value = ["/var/lib/docker-plugins/rclone/cache"]
-  }
-
-  settings {
-    name  = "device"
-    value = ["/dev/fuse"]
-  }
-
-  settings {
-    name  = "capabilities"
-    value = ["CAP_SYS_ADMIN"]
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_docker_plugin/resource.tf" }}
 - [Example on GitHub](https://github.com/portainer/terraform-provider-portainer/tree/main/examples/docker_plugin)
 
 ---
@@ -79,9 +46,7 @@ resource "portainer_docker_plugin" "rclone" {
 
 Docker plugins can be imported using a composite ID in the form `<endpoint_id>:<plugin_name>`, where `<endpoint_id>` is the numeric ID of the Portainer environment and `<plugin_name>` is the local plugin name. The separator is `:`, so the plugin name (which may itself contain a `:`) is taken as everything after the first colon:
 
-```shell
-terraform import portainer_docker_plugin.example 1:rclone
-```
+{{ codefile "shell" "examples/resources/portainer_docker_plugin/import.sh" }}
 
 Use the `name` from the configuration. An import reads `remote` from the plugin reference and `settings` from the privileges the plugin requires, and assumes the default `registry_auth`.
 
@@ -89,14 +54,6 @@ Use the `name` from the configuration. An import reads `remote` from the plugin 
 
 Terraform 1.12 and later can also import by resource identity: the environment ID as `endpoint_id` and the plugin name as `name` (without Docker's `:latest` tag) in an `import` block. The ID string above keeps working.
 
-```hcl
-import {
-  to       = portainer_docker_plugin.example
-  identity = {
-    endpoint_id = 1
-    name        = "rclone"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_docker_plugin/import-by-identity.tf" }}
 
 `terraform query` (Terraform 1.14+) with the [`portainer_docker_plugin` list resource](../list-resources/docker_plugin.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.1.0 on; state written by v3.0.0 gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

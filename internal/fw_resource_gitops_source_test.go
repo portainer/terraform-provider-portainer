@@ -29,16 +29,14 @@ func newFakeGitopsSources(m *MockServer) *fakeGitopsSources {
 	f := &fakeGitopsSources{nextID: 11, sources: map[int]*gitopsSourceDetail{}}
 	m.On("POST", "/gitops/sources/git", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			URL            string `json:"url"`
-			Name           string `json:"name"`
-			Interval       string `json:"interval"`
-			TLSSkipVerify  bool   `json:"tlsSkipVerify"`
-			Public         bool   `json:"public"`
-			UserAccesses   []int  `json:"userAccesses"`
-			TeamAccesses   []int  `json:"teamAccesses"`
-			Authentication *struct {
-				Username string `json:"username"`
-			} `json:"authentication"`
+			URL            string          `json:"url"`
+			Name           string          `json:"name"`
+			Interval       string          `json:"interval"`
+			TLSSkipVerify  bool            `json:"tlsSkipVerify"`
+			Public         bool            `json:"public"`
+			UserAccesses   []int           `json:"userAccesses"`
+			TeamAccesses   []int           `json:"teamAccesses"`
+			Authentication *fakeGitopsAuth `json:"authentication"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.mu.Lock()
@@ -55,9 +53,7 @@ func newFakeGitopsSources(m *MockServer) *fakeGitopsSources {
 			source.Interval = "1m"
 		}
 		source.Connection.TLSSkipVerify = body.TLSSkipVerify
-		if body.Authentication != nil {
-			source.Connection.Authentication.Username = body.Authentication.Username
-		}
+		body.Authentication.store(source)
 		source.Access.Public = body.Public
 		source.Access.Users = body.UserAccesses
 		source.Access.Teams = body.TeamAccesses
@@ -80,13 +76,11 @@ func newFakeGitopsSources(m *MockServer) *fakeGitopsSources {
 		})
 		m.On("PUT", base, func(w http.ResponseWriter, r *http.Request) {
 			var body struct {
-				URL            string `json:"url"`
-				Name           string `json:"name"`
-				Interval       string `json:"interval"`
-				TLSSkipVerify  bool   `json:"tlsSkipVerify"`
-				Authentication *struct {
-					Username string `json:"username"`
-				} `json:"authentication"`
+				URL            string          `json:"url"`
+				Name           string          `json:"name"`
+				Interval       string          `json:"interval"`
+				TLSSkipVerify  bool            `json:"tlsSkipVerify"`
+				Authentication *fakeGitopsAuth `json:"authentication"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			f.mu.Lock()
@@ -98,10 +92,7 @@ func newFakeGitopsSources(m *MockServer) *fakeGitopsSources {
 			}
 			source.URL, source.Name, source.Interval = normalizeGitURL(body.URL), body.Name, body.Interval
 			source.Connection.TLSSkipVerify = body.TLSSkipVerify
-			source.Connection.Authentication.Username = ""
-			if body.Authentication != nil {
-				source.Connection.Authentication.Username = body.Authentication.Username
-			}
+			body.Authentication.store(source)
 			RespondJSON(http.StatusOK, source)(w, r)
 		})
 		m.On("PUT", base+"/access", func(w http.ResponseWriter, r *http.Request) {
@@ -137,6 +128,26 @@ func newFakeGitopsSources(m *MockServer) *fakeGitopsSources {
 		})
 	}
 	return f
+}
+
+// fakeGitopsAuth is the authentication object of a source create or update;
+// store records it on the source the way Portainer reports it back (the
+// provider at the top level, the rest under connection.authentication).
+type fakeGitopsAuth struct {
+	Username           string `json:"username"`
+	Type               string `json:"type"`
+	Provider           string `json:"provider"`
+	SharedCredentialID int    `json:"sharedCredentialId"`
+}
+
+func (a *fakeGitopsAuth) store(source *gitopsSourceDetail) {
+	if a == nil {
+		a = &fakeGitopsAuth{}
+	}
+	source.Connection.Authentication.Username = a.Username
+	source.Connection.Authentication.Type = a.Type
+	source.Connection.Authentication.SharedCredentialID = a.SharedCredentialID
+	source.Provider = a.Provider
 }
 
 func gitopsSourceConfig(m *MockServer, body string) string {
@@ -556,4 +567,130 @@ resource "portainer_gitops_source" "s" {
 			{ResourceName: "portainer_gitops_source.s", ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"administrators_only", "url"}},
 		},
 	})
+}
+
+// TestGitopsSourceResource_AuthenticationOptions: authentication_type,
+// git_provider and shared_credential_id go into the authentication object of
+// the create and update (also without a username), are read back while
+// configured so drift shows, and are left out when not configured.
+func TestGitopsSourceResource_AuthenticationOptions(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	fake := newFakeGitopsSources(mock)
+	const body = `
+  url                  = "https://github.com/acme/infra"
+  authentication_type  = "token"
+  git_provider         = "github"
+  shared_credential_id = %d`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				Config: gitopsSourceConfig(mock, fmt.Sprintf(body, 5)),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_gitops_source.s", "authentication_type", "token"),
+					resource.TestCheckResourceAttr("portainer_gitops_source.s", "git_provider", "github"),
+					resource.TestCheckResourceAttr("portainer_gitops_source.s", "shared_credential_id", "5"),
+					gitopsCheck(func() error {
+						auth, _ := gitopsLastPayload(t, mock, "POST", "/gitops/sources/git")["authentication"].(map[string]interface{})
+						want := map[string]interface{}{"type": "token", "provider": "github", "sharedCredentialId": float64(5)}
+						if fmt.Sprint(auth) != fmt.Sprint(want) {
+							return fmt.Errorf("payload.authentication: got %v, want %v", auth, want)
+						}
+						return nil
+					}),
+				),
+			},
+			{Config: gitopsSourceConfig(mock, fmt.Sprintf(body, 5)), PlanOnly: true},
+			{
+				// Changed in Portainer: the refresh shows it.
+				PreConfig: func() {
+					fake.mu.Lock()
+					fake.sources[12].Provider = "gitlab"
+					fake.mu.Unlock()
+				},
+				Config:             gitopsSourceConfig(mock, fmt.Sprintf(body, 5)),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+			{
+				Config: gitopsSourceConfig(mock, fmt.Sprintf(body, 6)),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("portainer_gitops_source.s", plancheck.ResourceActionUpdate)},
+				},
+				Check: gitopsCheck(func() error {
+					auth, _ := gitopsLastPayload(t, mock, "PUT", "/gitops/sources/12")["authentication"].(map[string]interface{})
+					if auth["sharedCredentialId"] != float64(6) || auth["provider"] != "github" || auth["type"] != "token" {
+						return fmt.Errorf("update payload.authentication: %v", auth)
+					}
+					if _, ok := auth["username"]; ok {
+						return fmt.Errorf("no username configured, none must be sent: %v", auth)
+					}
+					return nil
+				}),
+			},
+			{
+				// Left out again: not sent, and Portainer's value is not drift.
+				Config: gitopsSourceConfig(mock, `url = "https://github.com/acme/infra"`+"\n"+`username = "ci"`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckNoResourceAttr("portainer_gitops_source.s", "git_provider"),
+					resource.TestCheckNoResourceAttr("portainer_gitops_source.s", "shared_credential_id"),
+					gitopsCheck(func() error {
+						auth, _ := gitopsLastPayload(t, mock, "PUT", "/gitops/sources/12")["authentication"].(map[string]interface{})
+						for _, k := range []string{"type", "provider", "sharedCredentialId"} {
+							if _, ok := auth[k]; ok {
+								return fmt.Errorf("%s must be left out when not configured: %v", k, auth)
+							}
+						}
+						return nil
+					}),
+				),
+			},
+			{Config: gitopsSourceConfig(mock, `url = "https://github.com/acme/infra"`+"\n"+`username = "ci"`), PlanOnly: true},
+		},
+	})
+}
+
+// TestGitopsSourceResource_AuthenticationValidation rejects values outside
+// Portainer's enums.
+func TestGitopsSourceResource_AuthenticationValidation(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	for _, body := range []string{
+		`authentication_type = "ssh"`,
+		`git_provider = "sourcehut"`,
+		`shared_credential_id = 0`,
+	} {
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV5ProviderFactories: testProtoV5Factories,
+			Steps: []resource.TestStep{{
+				Config:      gitopsSourceConfig(mock, `url = "https://github.com/acme/infra"`+"\n"+body),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`Invalid Attribute Value`),
+			}},
+		})
+	}
+}
+
+// TestGitopsSourceResource_BusinessEditionArgsOnCE: Community Edition ignores
+// the authentication type, Git provider and shared credential without an
+// error, so they are refused before the source is created.
+func TestGitopsSourceResource_BusinessEditionArgsOnCE(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	newFakeGitopsSources(mock)
+	mock.On("GET", "/system/version", RespondJSON(http.StatusOK, map[string]string{"ServerVersion": "2.45.4", "ServerEdition": "CE"}))
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{{
+			Config: gitopsSourceConfig(mock, `
+  url                  = "https://github.com/acme/infra"
+  git_provider         = "github"
+  shared_credential_id = 5`),
+			ExpectError: regexp.MustCompile(`git_provider, shared_credential_id require Portainer Business Edition`),
+		}},
+	})
+	if mock.FindRequest("POST", "/gitops/sources/git") != nil {
+		t.Fatal("the source must not be created on a Community Edition server")
+	}
 }

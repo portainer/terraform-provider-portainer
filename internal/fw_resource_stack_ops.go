@@ -872,8 +872,16 @@ func stackUpdate(ctx context.Context, d *dkBag, client *APIClient) error {
 		if v, ok := d.GetOk("filesystem_path"); ok {
 			payload["filesystemPath"] = v.(string)
 		}
-		addStackKubernetesOptions(d, payload, "kubernetesPrune", "kubernetesForceApply")
+		addStackKubernetesGitOptions(d, payload)
 		addStackAtomic(d, payload)
+		addStackGitHelm(d, payload)
+		// Changing the URL in place needs a Portainer that applies
+		// RepositoryURL here; the response check below reports one that
+		// ignores it. stackGitSourcePlan replaces the stack in the other cases.
+		repositoryURL := stackGitRepositoryURL(d)
+		if repositoryURL != "" {
+			payload["repositoryURL"] = repositoryURL
+		}
 		// Portainer 2.42 and later move the stack to another compose file in
 		// place. An older version ignores the field, which the response check
 		// below turns into an error instead of a plan that never settles.
@@ -944,13 +952,26 @@ func stackUpdate(ctx context.Context, d *dkBag, client *APIClient) error {
 		}
 		var updated struct {
 			GitConfig *struct {
+				URL            string `json:"URL"`
 				ConfigFilePath string `json:"ConfigFilePath"`
 			} `json:"GitConfig"`
+			HelmConfig *struct {
+				ChartPath string `json:"chartPath"`
+			} `json:"helmConfig"`
 		}
-		if err := json.NewDecoder(resp.Body).Decode(&updated); err == nil && updated.GitConfig != nil &&
-			configFilePath != "" && updated.GitConfig.ConfigFilePath != configFilePath {
-			//nolint:staticcheck // ST1005: the message users have always seen, kept as it was
-			return fmt.Errorf("Portainer kept the stack on %q instead of %q: this Portainer version cannot change file_path_in_repository in place (2.42 or later can). Replace the stack instead, e.g. terraform apply -replace=<address>.", updated.GitConfig.ConfigFilePath, configFilePath)
+		if err := json.NewDecoder(resp.Body).Decode(&updated); err == nil {
+			if updated.GitConfig != nil && configFilePath != "" && updated.GitConfig.ConfigFilePath != configFilePath {
+				//nolint:staticcheck // ST1005: the message users have always seen, kept as it was
+				return fmt.Errorf("Portainer kept the stack on %q instead of %q: this Portainer version cannot change file_path_in_repository in place (2.42 or later can). Replace the stack instead, e.g. terraform apply -replace=<address>.", updated.GitConfig.ConfigFilePath, configFilePath)
+			}
+			// Only a change is checked: Portainer may report an unchanged URL
+			// in another spelling.
+			if updated.GitConfig != nil && repositoryURL != "" && d.HasChange("repository_url") && updated.GitConfig.URL != repositoryURL {
+				return fmt.Errorf("portainer kept the stack on repository %q instead of %q: this Portainer version cannot change repository_url in place; replace the stack instead, e.g. terraform apply -replace=<address>", updated.GitConfig.URL, repositoryURL)
+			}
+			if chartPath := dkString(d, "helm_chart_path"); updated.HelmConfig != nil && chartPath != "" && d.HasChange("helm_chart_path") && updated.HelmConfig.ChartPath != chartPath {
+				return fmt.Errorf("portainer kept the stack on Helm chart %q instead of %q: this Portainer version cannot change helm_chart_path in place; replace the stack instead, e.g. terraform apply -replace=<address>", updated.HelmConfig.ChartPath, chartPath)
+			}
 		}
 
 		redeployPayload := map[string]interface{}{
@@ -1221,10 +1242,6 @@ func stackAtomicTracked(d *dkBag) bool {
 	return ok && v != nil
 }
 
-// addStackKubernetesOptions adds the Kubernetes apply policies the
-// configuration sets to payload under pruneKey and forceApplyKey. One that is
-// left out is not sent: Portainer then keeps its recorded choice (or its
-// default on create), and a Portainer older than 3.0 never sees the field.
 // addStackRepull adds RepullImageAndRedeploy, which replaces the pullImage
 // flag Portainer deprecated in 2.36, when pull_image is on. pullImage stays
 // for older servers; false is not sent, the same as the deprecated flag left
@@ -1235,16 +1252,66 @@ func addStackRepull(d *dkBag, payload map[string]interface{}) {
 	}
 }
 
-func addStackKubernetesOptions(d *dkBag, payload map[string]interface{}, pruneKey, forceApplyKey string) {
+// stackKubernetesOptions returns the Kubernetes apply policies the
+// configuration sets, nil for one that is left out or for a Docker stack. One
+// that is left out is not sent: Portainer then keeps its recorded choice (or
+// its default on create), and a Portainer older than 3.0 never sees the field.
+func stackKubernetesOptions(d *dkBag) (prune, forceApply *bool) {
 	if dkString(d, "deployment_type") != "kubernetes" {
+		return nil, nil
+	}
+	return d.ConfigBool("kubernetes_prune"), d.ConfigBool("kubernetes_force_apply")
+}
+
+// addStackKubernetesCreateOptions adds the Kubernetes apply policies to the
+// payload of a Kubernetes create endpoint, which names them Prune and
+// ForceApply.
+func addStackKubernetesCreateOptions(d *dkBag, payload map[string]interface{}) {
+	prune, forceApply := stackKubernetesOptions(d)
+	if prune != nil {
+		payload["prune"] = *prune
+	}
+	if forceApply != nil {
+		payload["forceApply"] = *forceApply
+	}
+}
+
+// addStackKubernetesGitOptions adds the Kubernetes apply policies to the
+// payload of POST /stacks/{id}/git, where Prune is the Docker option and the
+// Kubernetes ones are KubernetesPrune and KubernetesForceApply.
+func addStackKubernetesGitOptions(d *dkBag, payload map[string]interface{}) {
+	prune, forceApply := stackKubernetesOptions(d)
+	if prune != nil {
+		payload["kubernetesPrune"] = *prune
+	}
+	if forceApply != nil {
+		payload["kubernetesForceApply"] = *forceApply
+	}
+}
+
+// addStackGitHelm adds the chart folder and values files of a Helm chart
+// stack to the payload of POST /stacks/{id}/git, so a changed chart path or
+// values file list is applied in place. Nothing is sent for a stack without
+// helm_chart_path: Business Edition 2.45 and later take the fields, and a
+// manifest or Compose stack never sees them.
+func addStackGitHelm(d *dkBag, payload map[string]interface{}) {
+	chartPath := dkString(d, "helm_chart_path")
+	if chartPath == "" || dkString(d, "deployment_type") != "kubernetes" {
 		return
 	}
-	if v := d.ConfigBool("kubernetes_prune"); v != nil {
-		payload[pruneKey] = *v
+	payload["helmChartPath"] = chartPath
+	// An empty list (not null) clears the values files.
+	payload["helmValuesFiles"] = dkStringSlice(dkList(d, "additional_helm_values_files"))
+}
+
+// stackGitRepositoryURL is the repository URL sent to POST /stacks/{id}/git,
+// "" when it is not sent: without repository_url, or with a source_id, whose
+// Source provides the URL (Portainer then ignores the inline one).
+func stackGitRepositoryURL(d *dkBag) string {
+	if dkInt(d, "source_id") != 0 {
+		return ""
 	}
-	if v := d.ConfigBool("kubernetes_force_apply"); v != nil {
-		payload[forceApplyKey] = *v
-	}
+	return dkString(d, "repository_url")
 }
 
 // --------------------- STANDALONE ----------------------
@@ -1548,7 +1615,7 @@ func createStackK8sString(ctx context.Context, d *dkBag, client *APIClient) erro
 		"fromAppTemplate":  false,
 		"registries":       dkIntSlice(dkList(d, "registries")),
 	}
-	addStackKubernetesOptions(d, payload, "prune", "forceApply")
+	addStackKubernetesCreateOptions(d, payload)
 	endpointID := dkInt(d, "endpoint_id")
 	url := fmt.Sprintf("%s/stacks/create/kubernetes/string?endpointId=%d", client.Endpoint, endpointID)
 	jsonBody, _ := json.Marshal(payload)
@@ -1657,7 +1724,7 @@ func createStackK8sRepo(ctx context.Context, d *dkBag, client *APIClient) error 
 	}
 
 	payload["registries"] = dkIntSlice(dkList(d, "registries"))
-	addStackKubernetesOptions(d, payload, "prune", "forceApply")
+	addStackKubernetesCreateOptions(d, payload)
 	endpointID := dkInt(d, "endpoint_id")
 	url := fmt.Sprintf("%s/stacks/create/kubernetes/repository?endpointId=%d", client.Endpoint, endpointID)
 	jsonBody, _ := json.Marshal(payload)
@@ -1696,7 +1763,7 @@ func createStackK8sURL(ctx context.Context, d *dkBag, client *APIClient) error {
 		"composeFormat": dkBool(d, "compose_format"),
 		"registries":    dkIntSlice(dkList(d, "registries")),
 	}
-	addStackKubernetesOptions(d, payload, "prune", "forceApply")
+	addStackKubernetesCreateOptions(d, payload)
 	endpointID := dkInt(d, "endpoint_id")
 	url := fmt.Sprintf("%s/stacks/create/kubernetes/url?endpointId=%d", client.Endpoint, endpointID)
 	jsonBody, _ := json.Marshal(payload)

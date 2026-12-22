@@ -13,13 +13,7 @@ Reports what an edge update schedule could do: how much of the fleet is behind, 
 
 ## Example Usage
 
-```hcl
-data "portainer_edge_update_schedule_info" "fleet" {}
-
-output "agents_behind" {
-  value = data.portainer_edge_update_schedule_info.fleet.outdated_count
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_edge_update_schedule_info/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

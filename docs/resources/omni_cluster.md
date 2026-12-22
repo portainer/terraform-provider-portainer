@@ -286,3 +286,19 @@ terraform import portainer_omni_cluster.edge_fleet 3:edge-fleet
 ```
 
 The import ID is `<credential id>:<cluster name>`. The format from before v3.0.0, `<credential id>/<cluster name>`, is still accepted. The ID of a cluster created before v3.0.0 moves to the new format on the next refresh. An imported cluster has no machine blocks in state, so they have to be supplied in the configuration - and because they are never read back, the first plan after an import will not show them as a change.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the credential ID as `credential_id` and the cluster name as `name` in an `import` block. The ID string above keeps working.
+
+```hcl
+import {
+  to = portainer_omni_cluster.example
+  identity = {
+    credential_id = 3
+    name          = "edge-fleet"
+  }
+}
+```
+
+There is no list resource: Portainer has no endpoint that lists the clusters of an Omni credential. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

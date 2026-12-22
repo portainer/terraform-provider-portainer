@@ -9,6 +9,8 @@ description: |-
 
 The `portainer_kubernetes_crd` data source allows you to list Kubernetes Custom Resource Definitions (CRDs) from a Portainer-managed environment, or retrieve a specific CRD by name.
 
+> **Business Edition only.** Portainer Community Edition has no CRD API; there the read fails with an error that says so.
+
 ## Example Usage
 
 ### List all CRDs in an environment

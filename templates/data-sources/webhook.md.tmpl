@@ -13,15 +13,6 @@ The `portainer_webhook` data source allows you to look up an existing Portainer 
 
 ### Look up a webhook by resource and endpoint
 
-```hcl
-data "portainer_webhook" "stack_webhook" {
-  resource_id = "12"        # ID of the stack or service
-  endpoint_id = 1           # ID of the environment
-}
-
-output "webhook_url" {
-  value = "https://portainer.example.com/api/webhooks/${data.portainer_webhook.stack_webhook.token}"
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_webhook/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

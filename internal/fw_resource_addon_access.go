@@ -9,7 +9,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -27,11 +26,15 @@ var (
 	_ resource.Resource                = (*addonAccessResource)(nil)
 	_ resource.ResourceWithConfigure   = (*addonAccessResource)(nil)
 	_ resource.ResourceWithImportState = (*addonAccessResource)(nil)
+	_ resource.ResourceWithIdentity    = (*addonAccessResource)(nil)
 )
 
 func newAddonAccessResource() resource.Resource { return &addonAccessResource{} }
 
-type addonAccessResource struct{ client *APIClient }
+type addonAccessResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type addonAccessModel struct {
 	ID         types.String `tfsdk:"id"`
@@ -138,10 +141,12 @@ func addonAccessPoliciesToSet(policies map[string]map[string]int, idField string
 }
 
 func (r *addonAccessResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	r.write(ctx, req.Plan, &resp.State, &resp.Diagnostics)
 }
 
 func (r *addonAccessResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	r.write(ctx, req.Plan, &resp.State, &resp.Diagnostics)
 }
 
@@ -186,6 +191,7 @@ func addonAccessNormalizeSet(set types.Set, idField string) types.Set {
 }
 
 func (r *addonAccessResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var m addonAccessModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
 	if resp.Diagnostics.HasError() {
@@ -240,5 +246,5 @@ func (r *addonAccessResource) Delete(ctx context.Context, req resource.DeleteReq
 }
 
 func (r *addonAccessResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 }

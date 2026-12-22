@@ -27,11 +27,28 @@ func newKubernetesPersistentVolumesDataSource() datasource.DataSource {
 			),
 			"released_count": k8sDSComputedInt("Number of volumes in the `Released` phase — storage whose claim is gone but which `Retain` has kept from being reclaimed."),
 		},
-	}, nil, kubernetesPersistentVolumesRead)
+	}, kubernetesPersistentVolumesRead)
 }
 
-func kubernetesPersistentVolumesRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
+type kubernetesPersistentVolumesDSModel struct {
+	ID                types.String                        `tfsdk:"id"`
+	EnvironmentID     types.Int64                         `tfsdk:"environment_id"`
+	PersistentVolumes []kubernetesPersistentVolumeDSModel `tfsdk:"persistent_volumes"`
+	ReleasedCount     types.Int64                         `tfsdk:"released_count"`
+}
+
+type kubernetesPersistentVolumeDSModel struct {
+	Name          string   `tfsdk:"name"`
+	Phase         string   `tfsdk:"phase"`
+	Capacity      string   `tfsdk:"capacity"`
+	StorageClass  string   `tfsdk:"storage_class"`
+	ReclaimPolicy string   `tfsdk:"reclaim_policy"`
+	AccessModes   []string `tfsdk:"access_modes"`
+	ClaimRef      string   `tfsdk:"claim_ref"`
+}
+
+func kubernetesPersistentVolumesRead(ctx context.Context, client *APIClient, m *kubernetesPersistentVolumesDSModel) error {
+	envID := int(m.EnvironmentID.ValueInt64())
 
 	var list []struct {
 		Metadata struct {
@@ -55,35 +72,26 @@ func kubernetesPersistentVolumesRead(ctx context.Context, client *APIClient, d *
 		return fmt.Errorf("failed to list the persistent volumes of environment %d: %w", envID, err)
 	}
 
-	volumes := make([]map[string]interface{}, len(list))
+	volumes := make([]kubernetesPersistentVolumeDSModel, len(list))
 	released := 0
 	for i, pv := range list {
 		claimRef := ""
 		if pv.Spec.ClaimRef.Name != "" {
 			claimRef = pv.Spec.ClaimRef.Namespace + "/" + pv.Spec.ClaimRef.Name
 		}
-		modes := pv.Spec.AccessModes
-		if modes == nil {
-			modes = []string{}
-		}
 		if pv.Status.Phase == "Released" {
 			released++
 		}
-		volumes[i] = map[string]interface{}{
-			"name": pv.Metadata.Name, "phase": pv.Status.Phase,
-			"capacity": pv.Spec.Capacity["storage"], "storage_class": pv.Spec.StorageClassName,
-			"reclaim_policy": pv.Spec.PersistentVolumeReclaimPolicy,
-			"access_modes":   modes, "claim_ref": claimRef,
+		volumes[i] = kubernetesPersistentVolumeDSModel{
+			Name: pv.Metadata.Name, Phase: pv.Status.Phase,
+			Capacity: pv.Spec.Capacity["storage"], StorageClass: pv.Spec.StorageClassName,
+			ReclaimPolicy: pv.Spec.PersistentVolumeReclaimPolicy,
+			AccessModes:   k8sDSList(pv.Spec.AccessModes), ClaimRef: claimRef,
 		}
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"persistent_volumes": volumes,
-		"released_count":     released,
-	}); err != nil {
-		return err
-	}
-
-	d.SetID(strconv.Itoa(envID) + "/persistent_volumes")
+	m.PersistentVolumes = volumes
+	m.ReleasedCount = types.Int64Value(int64(released))
+	m.ID = types.StringValue(strconv.Itoa(envID) + "/persistent_volumes")
 	return nil
 }

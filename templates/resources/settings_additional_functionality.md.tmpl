@@ -13,16 +13,7 @@ Switches optional Portainer features on and off. Today that is the policy engine
 
 ## Example Usage
 
-```hcl
-resource "portainer_settings_additional_functionality" "main" {
-  policies = true
-}
-
-resource "portainer_policy" "baseline" {
-  depends_on = [portainer_settings_additional_functionality.main]
-  # ...
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_settings_additional_functionality/resource.tf" }}
 
 ## Arguments Reference
 
@@ -32,6 +23,4 @@ Destroying the resource stops managing the setting rather than turning the featu
 
 ## Import
 
-```bash
-terraform import portainer_settings_additional_functionality.main portainer-settings-additional-functionality
-```
+{{ codefile "bash" "examples/resources/portainer_settings_additional_functionality/import.sh" }}

@@ -53,6 +53,10 @@ type ldapSettingsModel struct {
 	TLSConfig                []settingsLDAPTLSModel    `tfsdk:"tls_config"`
 	TLSKeyWO                 types.String              `tfsdk:"tls_key_wo"`
 	TLSKeyWOVersion          types.Int64               `tfsdk:"tls_key_wo_version"`
+	// Added in v3.2.0 (Business Edition).
+	Kerberos                  []ldapKerberosModel `tfsdk:"kerberos"`
+	KerberosPasswordWO        types.String        `tfsdk:"kerberos_password_wo"`
+	KerberosPasswordWOVersion types.Int64         `tfsdk:"kerberos_password_wo_version"`
 }
 
 func (r *ldapSettingsResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -107,6 +111,17 @@ func (r *ldapSettingsResource) Schema(_ context.Context, _ resource.SchemaReques
 				Description: "Write-only TLS key for `tls_config` (supports ephemeral values; never stored in Terraform state). Conflicts with `tls_config.tls_key`. Requires Terraform 1.11 or later.",
 			},
 			"tls_key_wo_version": gsbWriteOnlyVersionAttribute("tls_key_wo", false),
+			"kerberos_password_wo": schema.StringAttribute{
+				Optional:  true,
+				Sensitive: true,
+				WriteOnly: true,
+				Validators: []validator.String{
+					stringvalidator.ConflictsWith(path.MatchRoot("kerberos").AtAnyListIndex().AtName("password")),
+					stringvalidator.AlsoRequires(path.MatchRoot("kerberos_password_wo_version")),
+				},
+				Description: "Write-only password of the Kerberos principal of the `kerberos` block (supports ephemeral values; never stored in Terraform state). Conflicts with `kerberos.password`. Requires Terraform 1.11 or later.",
+			},
+			"kerberos_password_wo_version": gsbWriteOnlyVersionAttribute("kerberos_password_wo", false),
 		},
 		// SDKv2 declared these blocks optional and computed; see
 		// ldapSettingsKeepBlock for how Read handles that.
@@ -135,6 +150,20 @@ func (r *ldapSettingsResource) Schema(_ context.Context, _ resource.SchemaReques
 					"tls_skip_verify": ocBool("Skip TLS verification"),
 				}},
 			},
+			"kerberos": schema.ListNestedBlock{
+				Description: ldapKerberosBlockDesc + " Sent only when the block is set; Portainer replaces the whole LDAP configuration on every update, so Kerberos set outside Terraform is cleared once this resource applies without the block.",
+				Validators:  maxOne(),
+				NestedObject: schema.NestedBlockObject{Attributes: map[string]schema.Attribute{
+					"realm":         ocString(ldapKerberosRealmDesc),
+					"service":       ocString(ldapKerberosServiceDesc),
+					"username":      ocString(ldapKerberosUsernameDesc),
+					"configuration": ocString(ldapKerberosConfigurationDesc),
+					"password": schema.StringAttribute{
+						Optional: true, Sensitive: true,
+						Description: "Password of the Kerberos principal. Never read back. Stored in state as a sensitive value; use the top-level `kerberos_password_wo` to keep it out.",
+					},
+				}},
+			},
 		},
 	}
 }
@@ -144,18 +173,20 @@ func (r *ldapSettingsResource) Configure(_ context.Context, req resource.Configu
 }
 
 // ValidateConfig requires tls_config with tls_key_wo, as SDKv2's RequiredWith
-// did.
+// did, and kerberos with kerberos_password_wo.
 func (r *ldapSettingsResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var wo types.String
-	var block types.List
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("tls_key_wo"), &wo)...)
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("tls_config"), &block)...)
-	if wo.IsNull() || block.IsUnknown() {
-		return
-	}
-	if block.IsNull() || len(block.Elements()) == 0 {
-		resp.Diagnostics.AddAttributeError(path.Root("tls_key_wo"), "Missing required argument",
-			"\"tls_key_wo\": all of `tls_config,tls_key_wo,tls_key_wo_version` must be specified")
+	for _, pair := range [][2]string{{"tls_key_wo", "tls_config"}, {"kerberos_password_wo", "kerberos"}} {
+		var wo types.String
+		var block types.List
+		resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(pair[0]), &wo)...)
+		resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(pair[1]), &block)...)
+		if wo.IsNull() || block.IsUnknown() {
+			continue
+		}
+		if block.IsNull() || len(block.Elements()) == 0 {
+			resp.Diagnostics.AddAttributeError(path.Root(pair[0]), "Missing required argument",
+				fmt.Sprintf("%q: all of `%s,%s,%s_version` must be specified", pair[0], pair[1], pair[0], pair[0]))
+		}
 	}
 }
 
@@ -258,6 +289,10 @@ func (r *ldapSettingsResource) payload(ctx context.Context, config tfsdk.Config,
 			"TLSKey":        tlsKey,
 			"TLSSkipVerify": t.TLSSkipVerify.ValueBool(),
 		}
+	}
+	if len(m.Kerberos) > 0 {
+		password, _ := gsbTwinSecret(ctx, config, m.Kerberos[0].Password, path.Root("kerberos_password_wo"), m.KerberosPasswordWOVersion, diags)
+		ldap["Kerberos"] = ldapKerberosPayload(m.Kerberos[0], password)
 	}
 	return ldap
 }
@@ -421,6 +456,30 @@ func ldapSettingsFromAPI(ldap ldapSettingsAPI, m *ldapSettingsModel, fw, all boo
 	if m.TLSConfig == nil {
 		m.TLSConfig = []settingsLDAPTLSModel{}
 	}
+
+	// kerberos (v3.2.0) is read back only when the state has it or after an
+	// apply: no v3.0.0 state or import has it.
+	var kerberos *struct {
+		Realm, Service, Username, Configuration string
+	}
+	if (all || len(m.Kerberos) > 0) && ldap.get("Kerberos", &kerberos) && kerberos != nil {
+		password := types.StringNull()
+		if len(m.Kerberos) > 0 {
+			// Never read back: the state keeps the configured one.
+			password = m.Kerberos[0].Password
+		}
+		m.Kerberos = []ldapKerberosModel{{
+			Realm:         types.StringValue(kerberos.Realm),
+			Service:       types.StringValue(kerberos.Service),
+			Username:      types.StringValue(kerberos.Username),
+			Configuration: types.StringValue(kerberos.Configuration),
+			Password:      password,
+		}}
+	}
+	if m.Kerberos == nil {
+		m.Kerberos = []ldapKerberosModel{}
+	}
+	m.KerberosPasswordWO = types.StringNull()
 	// A field Portainer does not report holds the empty value SDKv2 stored.
 	for _, v := range []*types.Bool{&m.AnonymousMode, &m.AutoCreateUsers, &m.StartTLS, &m.AdminAutoPopulate} {
 		if v.IsNull() {
@@ -462,6 +521,13 @@ func (r *ldapSettingsResource) apply(ctx context.Context, config tfsdk.Config, p
 	ldap := r.payload(ctx, config, &m, diags)
 	if diags.HasError() {
 		return
+	}
+	if len(m.Kerberos) > 0 {
+		// Community Edition would ignore it silently.
+		if err := environmentCheckBusinessEdition(ctx, r.client, []string{"kerberos"}); err != nil {
+			diags.AddError("Unsupported LDAP settings", err.Error())
+			return
+		}
 	}
 	// Set authentication method to LDAP (2) and update LDAP settings
 	payload := map[string]interface{}{

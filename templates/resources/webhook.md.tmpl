@@ -12,13 +12,7 @@ The `portainer_webhook` resource allows you to create and manage webhooks in Por
 > Currently working only for Portainer BE edition
 
 ## Example Usage
-```hcl
-resource "portainer_webhook" "stack" {
-  endpoint_id   = 1
-  resource_id   = "3"        # Stack ID
-  webhook_type  = 1          # 1 = Stack
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_webhook/resource.tf" }}
 ## Lifecycle & Behavior
 - Create webhook, simply run:
 ```hcl
@@ -38,14 +32,7 @@ By default, changing `resource_id` or `webhook_type` **replaces** the webhook. T
 
 Portainer Business Edition can move a webhook to another resource in place, which keeps its token. Set `reassign_on_change = true` to use it:
 
-```hcl
-resource "portainer_webhook" "deploy" {
-  endpoint_id        = portainer_environment.prod.id
-  resource_id        = portainer_stack.web.id
-  webhook_type       = 1
-  reassign_on_change = true
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_webhook/resource-repointing-a-webhook.tf" }}
 
 It is off by default on purpose: Portainer CE has no reassign endpoint, so turning it on there makes the apply fail rather than replace the webhook the way it always has.
 
@@ -53,15 +40,11 @@ It is off by default on purpose: Portainer CE has no reassign endpoint, so turni
 
 Webhooks can be imported using their numeric ID (listed by `GET /api/webhooks`):
 
-```shell
-terraform import portainer_webhook.example 12
-```
+{{ codefile "shell" "examples/resources/portainer_webhook/import.sh" }}
 
 Portainer Business Edition lists webhooks only per environment and resource, so there use `<endpoint_id>:<resource_id>:<id>` (it works on Community Edition too):
 
-```shell
-terraform import portainer_webhook.example 3:my-service:12
-```
+{{ codefile "shell" "examples/resources/portainer_webhook/import-2.sh" }}
 
 `reassign_on_change` is not stored in Portainer and takes its default after an import.
 
@@ -69,13 +52,6 @@ terraform import portainer_webhook.example 3:my-service:12
 
 Terraform 1.12 and later can also import by resource identity: the object's numeric ID as `id` in an `import` block. The ID string above keeps working.
 
-```hcl
-import {
-  to       = portainer_webhook.example
-  identity = {
-    id = "12"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_webhook/import-by-identity.tf" }}
 
 `terraform query` (Terraform 1.14+) with the [`portainer_webhook` list resource](../list-resources/webhook.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.1.0 on; state written by v3.0.0 gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

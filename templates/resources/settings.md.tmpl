@@ -10,27 +10,7 @@ description: |-
 The `portainer_settings` resource allows you to manage global Portainer settings, including authentication, UI branding, LDAP, and more.
 
 ## Example Usage
-```hcl
-resource "portainer_settings" "example" {
-  authentication_method = 1
-  logo_url              = "https://www.portainer.io/hubfs/portainer-logo-black.svg"
-  snapshot_interval     = "15m"
-  user_session_timeout  = "8h"
-
-  internal_auth_settings {
-    required_password_length = 18
-  }
-
-  ldap_settings {
-    anonymous_mode     = true
-    auto_create_users  = true
-    password           = "readonly"
-    reader_dn          = "cn=readonly-account,dc=example,dc=com"
-    start_tls          = true
-    url                = "ldap.example.com:389"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_settings/resource.tf" }}
 
 ## Lifecycle & Behavior
 Settings of Portainer are modify if any of the arguments change by run:
@@ -65,20 +45,17 @@ Business Edition only. Only the values set in the block are sent; the others kee
 
 Portainer stores the certificates as files and never returns them: `ca_cert`, `cert` and `key` keep their configured value in state.
 
+### `global_deployment_options` Block
+
+`hide_stacks_functionality` works on both editions. The other options (`hide_add_with_form`, `hide_file_upload`, `hide_web_editor`, `min_application_note_length`, `per_env_override`, `require_note_on_applications`) are Business Edition only; setting one on a Community Edition server fails before anything is sent. Portainer replaces the whole `globalDeploymentOptions` object on update, so the provider reads the current options first and sends the ones the block leaves out with Portainer's current value: setting one option never resets the others. Every option is read back, so a change made in the UI shows as drift.
+
+{{ codefile "hcl" "examples/resources/portainer_settings/resource-global-deployment-options-block.tf" }}
+
 ### `oidc_provider` Block
 
 Business Edition 3.1 or later. Configures Portainer's built-in OIDC provider, which signs users in to the clients of [`portainer_oidc_client`](oidc_client.md) and to add-ons. Only the values set in the block are sent (as the `OIDCProvider*` fields of `PUT /settings`); the others keep Portainer's value and are read back from `OIDCProviderSettings`. Without the block nothing is sent and nothing is read back.
 
-```hcl
-resource "portainer_settings" "this" {
-  oidc_provider {
-    public_url                      = "https://portainer.example.com"
-    access_token_lifetime           = "15m"
-    refresh_token_idle_lifetime     = "24h"
-    refresh_token_absolute_lifetime = "168h"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_settings/resource-oidc-provider-block.tf" }}
 
 The OIDC issuer is `public_url` followed by `/api/oidc`. Portainer Business Edition 3.1.0 serves the OIDC provider only when started with the `oidc` feature flag (`--feat=oidc`, `FEATURE_FLAG=oidc`, or `--set "feature.flags[0]=--feat=oidc"` with the Helm chart). An empty `public_url` turns the provider off; an empty lifetime restores Portainer's default.
 
@@ -86,6 +63,4 @@ The OIDC issuer is `public_url` followed by `/api/oidc`. Portainer Business Edit
 
 The Portainer settings are a singleton resource; import using the fixed ID `portainer-settings`:
 
-```shell
-terraform import portainer_settings.example portainer-settings
-```
+{{ codefile "shell" "examples/resources/portainer_settings/import.sh" }}

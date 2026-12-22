@@ -13,14 +13,6 @@ The `portainer_endpoint_group` data source allows you to look up an existing Por
 
 ### Look up an endpoint group by name
 
-```hcl
-data "portainer_endpoint_group" "production" {
-  name = "Production"
-}
-
-output "group_id" {
-  value = data.portainer_endpoint_group.production.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_endpoint_group/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

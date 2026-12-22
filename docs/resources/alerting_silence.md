@@ -104,3 +104,18 @@ Silences can be imported using the silence ID:
 ```bash
 terraform import portainer_alerting_silence.maintenance <silence-id>
 ```
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the silence ID as `id` in an `import` block. The ID string above keeps working.
+
+```hcl
+import {
+  to = portainer_alerting_silence.example
+  identity = {
+    id = "<silence-id>"
+  }
+}
+```
+
+There is no list resource: Portainer has no endpoint that lists silences, and it cannot read one back either, so an import (by ID or by identity) knows only the ID and plans to replace the silence. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

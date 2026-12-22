@@ -8,7 +8,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -22,11 +21,15 @@ var (
 	_ resource.Resource                = (*teamMembershipResource)(nil)
 	_ resource.ResourceWithConfigure   = (*teamMembershipResource)(nil)
 	_ resource.ResourceWithImportState = (*teamMembershipResource)(nil)
+	_ resource.ResourceWithIdentity    = (*teamMembershipResource)(nil)
 )
 
 func newTeamMembershipResource() resource.Resource { return &teamMembershipResource{} }
 
-type teamMembershipResource struct{ client *APIClient }
+type teamMembershipResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type teamMembershipResourceModel struct {
 	ID     types.String `tfsdk:"id"`
@@ -73,6 +76,7 @@ func (r *teamMembershipResource) payload(m teamMembershipResourceModel) teamMemb
 }
 
 func (r *teamMembershipResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan teamMembershipResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -116,6 +120,7 @@ func (r *teamMembershipResource) read(ctx context.Context, m *teamMembershipReso
 }
 
 func (r *teamMembershipResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var state teamMembershipResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -133,6 +138,7 @@ func (r *teamMembershipResource) Read(ctx context.Context, req resource.ReadRequ
 }
 
 func (r *teamMembershipResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan, state teamMembershipResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -163,5 +169,5 @@ func (r *teamMembershipResource) Delete(ctx context.Context, req resource.Delete
 // ImportState takes the membership ID; Terraform then reads it, which fails
 // the import when the membership does not exist.
 func (r *teamMembershipResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 }

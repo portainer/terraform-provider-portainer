@@ -23,6 +23,7 @@ var (
 	_ resource.Resource                = (*omniClusterResource)(nil)
 	_ resource.ResourceWithConfigure   = (*omniClusterResource)(nil)
 	_ resource.ResourceWithImportState = (*omniClusterResource)(nil)
+	_ resource.ResourceWithIdentity    = (*omniClusterResource)(nil)
 )
 
 // omniClusterResource manages a Talos cluster provisioned through Siderolabs
@@ -36,6 +37,10 @@ var (
 func newOmniClusterResource() resource.Resource { return &omniClusterResource{} }
 
 type omniClusterResource struct{ client *APIClient }
+
+func (r *omniClusterResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = omniClusterIdentity.schema()
+}
 
 type omniClusterModel struct {
 	ID                       types.String `tfsdk:"id"`
@@ -317,6 +322,7 @@ func (r *omniClusterResource) Configure(_ context.Context, req resource.Configur
 }
 
 func (r *omniClusterResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { omniClusterIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan omniClusterModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -500,6 +506,7 @@ func (r *omniClusterResource) read(ctx context.Context, m *omniClusterModel, dia
 }
 
 func (r *omniClusterResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	omniClusterIdentity.setFromState(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var state omniClusterModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -517,6 +524,7 @@ func (r *omniClusterResource) Read(ctx context.Context, req resource.ReadRequest
 }
 
 func (r *omniClusterResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	defer func() { omniClusterIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan, state omniClusterModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -602,7 +610,10 @@ func (r *omniClusterResource) Delete(ctx context.Context, req resource.DeleteReq
 }
 
 // ImportState takes "<credential id>:<cluster name>" (or the "/" form from
-// before v3.0.0); the read checks and normalizes it.
+// before v3.0.0), or the identity { credential_id, name }; the read checks and
+// normalizes it.
 func (r *omniClusterResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	omniClusterIdentity.importState(ctx, req, resp, func(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+		resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	})
 }

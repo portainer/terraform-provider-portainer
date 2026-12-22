@@ -13,27 +13,11 @@ The `portainer_policy` data source allows you to look up an existing Portainer F
 
 ### Look up a policy by name
 
-```hcl
-data "portainer_policy" "k8s_rbac" {
-  name = "Production RBAC"
-}
-
-output "policy_id" {
-  value = data.portainer_policy.k8s_rbac.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_policy/data-source.tf" }}
 
 ### Look up a policy by ID
 
-```hcl
-data "portainer_policy" "example" {
-  policy_id = 42
-}
-
-output "policy_name" {
-  value = data.portainer_policy.example.name
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_policy/data-source-look-up-a-policy-by-id.tf" }}
 
 ## Arguments Reference
 

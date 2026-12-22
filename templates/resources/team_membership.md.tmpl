@@ -10,24 +10,7 @@ description: |-
 The `portainer_team_membership` resource allows you to assign an existing user to a team with a specific role in Portainer.
 
 ## Example Usage
-```hcl
-resource "portainer_user" "example_user" {
-  username  = "exampleuser"
-  password  = "SuperStrongPassword123!"
-  role      = 2
-  ldap_user = false
-}
-
-resource "portainer_team" "example_team" {
-  name = "dev-team"
-}
-
-resource "portainer_team_membership" "membership" {
-  role    = 2
-  team_id = portainer_team.example_team.id
-  user_id = portainer_user.example_user.id
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_team_membership/resource.tf" }}
 ## Lifecycle & Behavior
 Team membrship are updated if any of the attributes change (e.g. role).
 
@@ -51,6 +34,12 @@ terraform apply
 
 Team memberships can be imported using their numeric membership ID (not the `team_id`/`user_id` pair):
 
-```shell
-terraform import portainer_team_membership.example 11
-```
+{{ codefile "shell" "examples/resources/portainer_team_membership/import.sh" }}
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the membership ID as `id` in an `import` block. The ID string above keeps working.
+
+{{ codefile "hcl" "examples/resources/portainer_team_membership/import-by-identity.tf" }}
+
+`terraform query` (Terraform 1.14+) with the [`portainer_team_membership` list resource](../list-resources/team_membership.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

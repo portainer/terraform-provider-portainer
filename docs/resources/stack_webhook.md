@@ -15,7 +15,7 @@ This is useful for GitOps workflows or external automation systems.
 ## Example Usage
 ```hcl
 resource "portainer_stack_webhook" "trigger_my_stack" {
-  webhook_id = "65001023-9dd7-415f-9cff-358ba0a78463"  # Webhook token of the stack
+  webhook_id = "65001023-9dd7-415f-9cff-358ba0a78463" # Webhook token of the stack
 }
 ```
 ## Lifecycle & Behavior

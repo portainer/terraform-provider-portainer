@@ -85,6 +85,15 @@ func deployCreate(ctx context.Context, d *dkBag, client *APIClient) error {
 		return err
 	}
 	isSwarm := swCode == 200 && bytes.Contains(swBody, []byte(`"ID"`))
+	if isSwarm {
+		// A Swarm manager also runs Compose stacks (stack type 2), which
+		// have no Swarm services to update.
+		compose, err := deployIsComposeStack(ctx, client, endpointID, stackName)
+		if err != nil {
+			return err
+		}
+		isSwarm = !compose
+	}
 
 	if isSwarm {
 		out.WriteString("Docker Swarm detected — using swarm update logic.\n")
@@ -423,4 +432,27 @@ func deployDelete(ctx context.Context, d *dkBag, client *APIClient) error {
 	// Stateless effect; nothing to delete.
 	d.SetID("")
 	return nil
+}
+
+// deployIsComposeStack reports whether the stack named stackName in the
+// environment is a Docker Compose stack (Portainer stack type 2).
+func deployIsComposeStack(ctx context.Context, client *APIClient, endpointID int, stackName string) (bool, error) {
+	body, err := apiGETRaw(ctx, client, fmt.Sprintf("%s/stacks", client.Endpoint))
+	if err != nil {
+		return false, fmt.Errorf("failed to list stacks: %w", err)
+	}
+	var stacks []struct {
+		Name       string `json:"Name"`
+		Type       int    `json:"Type"`
+		EndpointID int    `json:"EndpointId"`
+	}
+	if err := json.Unmarshal(body, &stacks); err != nil {
+		return false, fmt.Errorf("failed to parse stacks: %w", err)
+	}
+	for _, s := range stacks {
+		if s.Name == stackName && (s.EndpointID == 0 || s.EndpointID == endpointID) {
+			return s.Type == 2, nil
+		}
+	}
+	return false, nil
 }

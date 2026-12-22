@@ -11,12 +11,7 @@ Inspects one storage class.
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_storage_class" "fast" {
-  endpoint_id = portainer_environment.prod.id
-  name        = "fast-ssd"
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_storage_class/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

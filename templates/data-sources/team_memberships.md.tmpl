@@ -11,15 +11,7 @@ Lists the members of a team and identifies its leaders.
 
 ## Example Usage
 
-```hcl
-data "portainer_team_memberships" "platform" {
-  team_id = portainer_team.platform.id
-}
-
-output "platform_leaders" {
-  value = data.portainer_team_memberships.platform.leader_user_ids
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_team_memberships/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

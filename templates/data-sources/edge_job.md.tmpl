@@ -13,14 +13,6 @@ The `portainer_edge_job` data source allows you to look up an existing Portainer
 
 ### Look up an Edge job by name
 
-```hcl
-data "portainer_edge_job" "backup" {
-  name = "nightly-backup"
-}
-
-output "job_id" {
-  value = data.portainer_edge_job.backup.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_edge_job/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

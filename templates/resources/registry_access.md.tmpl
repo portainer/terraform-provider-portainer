@@ -11,36 +11,7 @@ The `portainer_registry_access` resource allows you to manage access control for
 
 ## Example Usage
 
-```hcl
-# Create a team
-resource "portainer_team" "dev_team" {
-  name = "Development"
-}
-
-# Assign team access to the environment (endpoint)
-resource "portainer_environment" "example" {
-  name                = "local"
-  environment_address = "localhost"
-  type                = 1
-  team_access_policies = {
-    (portainer_team.dev_team.id) = 2 # 2 = Standard User
-  }
-}
-
-# Define the registry
-resource "portainer_registry" "my_registry" {
-  name = "my-custom-registry"
-  url  = "registry.example.com"
-  type = 3 # Custom
-}
-
-# Assign the registry access to the team on that environment
-resource "portainer_registry_access" "dev_team_access" {
-  registry_id = portainer_registry.my_registry.id
-  endpoint_id = portainer_environment.example.id
-  team_id     = portainer_team.dev_team.id
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_registry_access/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -54,6 +25,12 @@ resource "portainer_registry_access" "dev_team_access" {
 
 Access entries can be imported as `<registry_id>:<endpoint_id>:team:<team_id>` or `<registry_id>:<endpoint_id>:user:<user_id>`. The format from before v3.0.0, `<registry_id>/<endpoint_id>/team/<team_id>`, is still accepted.
 
-```shell
-terraform import portainer_registry_access.example 3:1:team:7
-```
+{{ codefile "shell" "examples/resources/portainer_registry_access/import.sh" }}
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `registry_id`, `endpoint_id`, `principal_type` (`team` or `user`) and `principal_id` in an `import` block. The ID string above keeps working.
+
+{{ codefile "hcl" "examples/resources/portainer_registry_access/import-by-identity.tf" }}
+
+`terraform query` (Terraform 1.14+) with the [`portainer_registry_access` list resource](../list-resources/registry_access.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

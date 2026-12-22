@@ -17,15 +17,7 @@ Signs a user out of every client and add-on that signed them in through Portaine
 
 ## Example Usage
 
-```hcl
-resource "portainer_oidc_user_sessions_end" "this" {
-  user_id = var.user_id
-
-  triggers = {
-    reason = var.reason
-  }
-}
-```
+{{ codefile "hcl" "examples/oidc_user_sessions_end/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

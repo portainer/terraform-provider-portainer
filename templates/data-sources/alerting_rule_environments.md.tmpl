@@ -15,15 +15,7 @@ Attaching a rule to an endpoint group is not the same as the rule being evaluate
 
 ## Example Usage
 
-```hcl
-data "portainer_alerting_rule_environments" "cpu_saturation" {
-  rule_id = portainer_alerting_rule_groups.cpu_saturation.rule_id
-}
-
-output "alert_rule_undelivered" {
-  value = data.portainer_alerting_rule_environments.cpu_saturation.error
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_alerting_rule_environments/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

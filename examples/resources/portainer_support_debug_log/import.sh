@@ -1,0 +1,1 @@
+terraform import portainer_support_debug_log.example true

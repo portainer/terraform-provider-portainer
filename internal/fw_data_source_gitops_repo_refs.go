@@ -24,6 +24,8 @@ type gitopsRepoRefsModel struct {
 	Username        types.String `tfsdk:"username"`
 	Password        types.String `tfsdk:"password"`
 	GitCredentialID types.Int64  `tfsdk:"git_credential_id"`
+	SourceID        types.Int64  `tfsdk:"source_id"`
+	StackID         types.Int64  `tfsdk:"stack_id"`
 	TLSSkipVerify   types.Bool   `tfsdk:"tls_skip_verify"`
 	Refs            types.List   `tfsdk:"refs"`
 }
@@ -53,6 +55,8 @@ func (d *gitopsRepoRefsDataSource) Schema(_ context.Context, _ datasource.Schema
 				Optional:    true,
 				Description: "Git credential ID for authentication",
 			},
+			"source_id": gitopsDSSourceIDAttribute("Business Edition 2.45 or later"),
+			"stack_id":  gitopsDSStackIDAttribute(),
 			"tls_skip_verify": schema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
@@ -96,6 +100,7 @@ func (d *gitopsRepoRefsDataSource) Read(ctx context.Context, req datasource.Read
 	if data.TLSSkipVerify.ValueBool() {
 		payload["TLSSkipVerify"] = true
 	}
+	gitopsDSSourceAndStack(payload, data.SourceID, data.StackID)
 
 	var refs []string
 	if err := doJSON(ctx, client, "POST", client.Endpoint+"/gitops/repo/refs", payload, &refs); err != nil {
@@ -104,6 +109,6 @@ func (d *gitopsRepoRefsDataSource) Read(ctx context.Context, req datasource.Read
 	}
 
 	data.ID = types.StringValue(fmt.Sprintf("gitops-repo-refs-%s", repoURL))
-	data.Refs = gitopsDSStringList(refs)
+	data.Refs = stringListValue(refs)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

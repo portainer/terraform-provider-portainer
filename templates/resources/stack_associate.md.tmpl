@@ -15,14 +15,7 @@ The `portainer_stack_associate` resource allows you to associate an **orphaned s
 
 ## ✅ Example Usage
 
-```hcl
-resource "portainer_stack_associate" "example" {
-  stack_id         = 12
-  endpoint_id      = 1
-  swarm_id         = "jpofkc0i9uo9wtx1zesuk649w"
-  orphaned_running = true
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_stack_associate/resource.tf" }}
 
 ## Lifecycle & Behavior
 The association is checked on refresh: a stack deleted since drops out of state, and a stack attached to another endpoint shows up as a change, which associates it again.

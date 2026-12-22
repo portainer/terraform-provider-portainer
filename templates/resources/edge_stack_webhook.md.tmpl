@@ -15,11 +15,7 @@ This is useful for GitOps workflows or external automation systems.
 > **See also:** the [`portainer_edge_stack_webhook` action](../actions/edge_stack_webhook.md) (Terraform >= 1.14) runs the same operation on demand or from a lifecycle `action_trigger`, without a resource in state.
 
 ## Example Usage
-```hcl
-resource "portainer_edge_stack_webhook" "trigger_my_edge_stack" {
-  webhook_id = "65001023-9dd7-415f-9cff-358ba0a78463"  # Webhook token of the edge stack
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_edge_stack_webhook/resource.tf" }}
 ## Lifecycle & Behavior
 This is an action: creating the resource triggers the edge stack webhook once. There is no state in Portainer to read back, so nothing is refreshed; change an argument (it forces a new resource) or use `terraform apply -replace` to run it again.
 

@@ -23,6 +23,7 @@ var (
 	_ resource.Resource                = (*endpointGroupAccessResource)(nil)
 	_ resource.ResourceWithConfigure   = (*endpointGroupAccessResource)(nil)
 	_ resource.ResourceWithImportState = (*endpointGroupAccessResource)(nil)
+	_ resource.ResourceWithIdentity    = (*endpointGroupAccessResource)(nil)
 )
 
 var ErrEndpointGroupNotFound = errors.New("endpoint group not found")
@@ -30,6 +31,10 @@ var ErrEndpointGroupNotFound = errors.New("endpoint group not found")
 func newEndpointGroupAccessResource() resource.Resource { return &endpointGroupAccessResource{} }
 
 type endpointGroupAccessResource struct{ client *APIClient }
+
+func (r *endpointGroupAccessResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = endpointGroupAccessIdentity.schema()
+}
 
 type endpointGroupAccessModel struct {
 	ID              types.String `tfsdk:"id"`
@@ -81,6 +86,7 @@ func (r *endpointGroupAccessResource) Configure(_ context.Context, req resource.
 }
 
 func (r *endpointGroupAccessResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { endpointGroupAccessIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan endpointGroupAccessModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -95,6 +101,7 @@ func (r *endpointGroupAccessResource) Create(ctx context.Context, req resource.C
 
 // Update re-runs Create: the role is written into the group's policy map.
 func (r *endpointGroupAccessResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	defer func() { endpointGroupAccessIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan endpointGroupAccessModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -193,6 +200,7 @@ func readEndpointGroupAccess(ctx context.Context, client *APIClient, m *endpoint
 }
 
 func (r *endpointGroupAccessResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	endpointGroupAccessIdentity.setFromState(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var state endpointGroupAccessModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -248,6 +256,12 @@ func (r *endpointGroupAccessResource) Delete(ctx context.Context, req resource.D
 // "<endpoint_group_id>:user:<user_id>", or the "/"-separated form from before
 // v3.0.0, and stores the ID in the ":" form.
 func (r *endpointGroupAccessResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	endpointGroupAccessIdentity.importState(ctx, req, resp, r.importID)
+}
+
+// importID imports by the import ID (the identity { endpoint_group_id,
+// principal_type, principal_id } stands for one).
+func (r *endpointGroupAccessResource) importID(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	const format = "<endpoint_group_id>:team:<team_id> or <endpoint_group_id>:user:<user_id>"
 	invalid := func() {
 		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("invalid import ID %q: expected %s", req.ID, format))

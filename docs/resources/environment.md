@@ -21,7 +21,7 @@ resource "portainer_environment" "your-host" {
   type                = 1
   group_id            = 1
 }
-````
+```
 
 ### Register agent-based environment
 
@@ -39,11 +39,11 @@ resource "portainer_environment" "your-host" {
   tag_ids             = [portainer_tag.your-group.id]
 
   user_access_policies = {
-    "3" = 1  # userID 3 -> roleID 1
+    "3" = 1 # userID 3 -> roleID 1
   }
 
   team_access_policies = {
-    "2" = 2  # teamID 2 -> roleID 2
+    "2" = 2 # teamID 2 -> roleID 2
   }
 }
 ```
@@ -210,6 +210,7 @@ Optional:
 - `azure_authentication_key_wo`: Conflicts with `azure_authentication_key`
 - `custom_template_id`: Conflicts with `custom_template_content`.
 - `custom_template_stack_name`: **Business Edition.** Stack name of the custom template deployment (sent as `StackName`).
+- GPUs, the change window and the deployment options of an environment are managed by `portainer_endpoint_settings` (`gpus`, `change_window`, `deployment_options`), not by this resource.
 
 ## Timeouts
 
@@ -242,7 +243,7 @@ Terraform 1.12 and later can also import by resource identity: the object's nume
 
 ```hcl
 import {
-  to       = portainer_environment.example
+  to = portainer_environment.example
   identity = {
     id = "1"
   }

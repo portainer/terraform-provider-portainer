@@ -18,11 +18,7 @@ This is useful for collecting additional runtime information to help with diagno
 
 ## 📘 Example Usage
 
-```hcl
-resource "portainer_support_debug_log" "debug" {
-  enabled = true
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_support_debug_log/resource.tf" }}
 
 ---
 
@@ -43,6 +39,4 @@ resource "portainer_support_debug_log" "debug" {
 
 This is a singleton toggle resource; its ID is the string value of the `enabled` flag (`true` or `false`). Import using the current state:
 
-```shell
-terraform import portainer_support_debug_log.example true
-```
+{{ codefile "shell" "examples/resources/portainer_support_debug_log/import.sh" }}

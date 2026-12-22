@@ -16,21 +16,11 @@ Edge environments are created by the agents, so their identifiers are not known 
 
 ## Example Usage
 
-```hcl
-data "portainer_edge_waiting_room" "pending" {}
-
-output "awaiting_trust" {
-  value = data.portainer_edge_waiting_room.pending.endpoint_ids
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_edge_waiting_room/data-source.tf" }}
 
 Only the environments in one group:
 
-```hcl
-data "portainer_edge_waiting_room" "shops" {
-  group_id = portainer_endpoint_group.shops.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_edge_waiting_room/data-source-2.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

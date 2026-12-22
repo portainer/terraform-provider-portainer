@@ -55,7 +55,7 @@ func stackSchema(ctx context.Context) schema.Schema {
 			},
 			"active":                       schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), Description: "Whether the stack should be running. Set to false to stop the stack."},
 			"additional_files":             schema.ListAttribute{ElementType: types.StringType, Optional: true, Description: "List of additional Compose file paths to use when deploying from Git repository.", PlanModifiers: []planmodifier.List{dkReplaceList()}},
-			"additional_helm_values_files": schema.ListAttribute{ElementType: types.StringType, Optional: true, Description: "List of additional Helm values files (e.g. values-prod.yaml). Only used with helm_chart_path."},
+			"additional_helm_values_files": schema.ListAttribute{ElementType: types.StringType, Optional: true, Description: "List of additional Helm values files (e.g. values-prod.yaml). Only used with helm_chart_path. Changed in place."},
 			"atomic":                       schema.BoolAttribute{Optional: true, Description: "Helm chart stacks only (deployment_type 'kubernetes', method 'repository' with helm_chart_path), Portainer Business Edition 3.1 or later: whether a failed Helm deployment is rolled back automatically (Helm --rollback-on-failure). Leaving it out sends nothing and keeps the choice Portainer has recorded; it is read back only while configured. Changed in place."},
 			"authorized_teams":             schema.SetAttribute{ElementType: types.Int64Type, Optional: true, Description: "List of team IDs authorized to access this stack (only if ownership is restricted)."},
 			"authorized_users":             schema.SetAttribute{ElementType: types.Int64Type, Optional: true, Description: "List of user IDs authorized to access this stack (only if ownership is restricted)."},
@@ -69,7 +69,7 @@ func stackSchema(ctx context.Context) schema.Schema {
 			"filesystem_path":               schema.StringAttribute{Optional: true, Description: "Local filesystem path on the host used when support_relative_path is true. Maps to the repository working directory."},
 			"force_update":                  schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Whether to prune unused services/networks during stack update (default: true)"},
 			"git_repository_authentication": schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Whether the Git repository requires authentication. When true, repository_username and repository_password (or their write-only equivalents) are sent to Portainer."},
-			"helm_chart_path":               schema.StringAttribute{Optional: true, Description: "Path to a Helm chart folder in the Git repository (must contain Chart.yaml). Only used when deployment_type is 'kubernetes' and method is 'repository'.", PlanModifiers: []planmodifier.String{dkReplaceString()}},
+			"helm_chart_path":               schema.StringAttribute{Optional: true, Description: "Path to a Helm chart folder in the Git repository (must contain Chart.yaml). Only used when deployment_type is 'kubernetes' and method is 'repository'. Changed in place to another chart folder (Portainer Business Edition 2.45 or later; an older server reports an error and the stack has to be replaced); setting or removing it replaces the stack."},
 			"kubernetes_force_apply":        schema.BoolAttribute{Optional: true, Computed: true, Description: "Kubernetes stacks only, Portainer 3.0 or later: whether a deployment deletes and recreates a Kubernetes resource whose immutable fields changed instead of failing on it. Recreating destroys the resource and everything tied to its identity. Portainer leaves it off when this is left out; leaving it out keeps the choice Portainer has recorded and sends nothing. Changed in place for method 'repository'; for the other methods a change replaces the stack.", PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}},
 			"kubernetes_prune":              schema.BoolAttribute{Optional: true, Computed: true, Description: "Kubernetes stacks only, Portainer 3.0 or later: whether a deployment deletes the Kubernetes resources an earlier deployment applied that the manifest no longer declares. Portainer prunes when this is left out; leaving it out keeps the choice Portainer has recorded and sends nothing, so older Portainer versions are unaffected. Changed in place for method 'repository'; for the other methods Portainer can only set it on create, so a change replaces the stack.", PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}},
 			"manifest_url":                  schema.StringAttribute{Optional: true, Description: "URL to a remote Kubernetes manifest used when deployment_type is 'kubernetes' and method is 'url'. Changing this value forces resource recreation.", PlanModifiers: []planmodifier.String{dkReplaceString()}},
@@ -84,7 +84,7 @@ func stackSchema(ctx context.Context) schema.Schema {
 			"repository_password":           schema.StringAttribute{Optional: true, Sensitive: true, Description: "Password or personal access token used to authenticate against the Git repository. Stored in state as a sensitive value.", Validators: []validator.String{stringvalidator.ConflictsWith(path.MatchRoot("repository_password_wo"))}},
 			"repository_password_wo":        schema.StringAttribute{Optional: true, Sensitive: true, WriteOnly: true, Description: "Write-only repository password (supports ephemeral values; not stored in Terraform state).", Validators: []validator.String{stringvalidator.ConflictsWith(path.MatchRoot("repository_password")), stringvalidator.AlsoRequires(path.MatchRoot("repository_wo_version"))}},
 			"repository_reference_name":     schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("refs/heads/main"), Description: "Git reference (branch or tag) used by Portainer when deploying from the repository. Defaults to refs/heads/main."},
-			"repository_url":                schema.StringAttribute{Optional: true, Description: "URL of the Git repository used to deploy the stack when method is 'repository'. Changing this value forces resource recreation.", PlanModifiers: []planmodifier.String{dkReplaceString()}, Validators: []validator.String{stringvalidator.ConflictsWith(path.MatchRoot("repository_url_wo"))}},
+			"repository_url":                schema.StringAttribute{Optional: true, Description: "URL of the Git repository used to deploy the stack when method is 'repository'. Changed in place to another URL (the server must apply RepositoryURL of POST /stacks/{id}/git; one that ignores it is reported as an error and the stack has to be replaced). Setting or removing it, or changing it while source_id is set, replaces the stack.", Validators: []validator.String{stringvalidator.ConflictsWith(path.MatchRoot("repository_url_wo"))}},
 			"repository_url_wo":             schema.StringAttribute{Optional: true, WriteOnly: true, Description: "Write-only repository URL (supports ephemeral values; not stored in Terraform state).", Validators: []validator.String{stringvalidator.ConflictsWith(path.MatchRoot("repository_url")), stringvalidator.AlsoRequires(path.MatchRoot("repository_wo_version"))}},
 			"repository_username":           schema.StringAttribute{Optional: true, Description: "Username used to authenticate against the Git repository.", Validators: []validator.String{stringvalidator.ConflictsWith(path.MatchRoot("repository_username_wo"))}},
 			"repository_username_wo":        schema.StringAttribute{Optional: true, Sensitive: true, WriteOnly: true, Description: "Write-only repository username (supports ephemeral values).", Validators: []validator.String{stringvalidator.ConflictsWith(path.MatchRoot("repository_username")), stringvalidator.AlsoRequires(path.MatchRoot("repository_wo_version"))}},
@@ -188,6 +188,7 @@ func stackModifyPlan(_ context.Context, p *dkPlan) error {
 	if err := stackAtomicPlan(p); err != nil {
 		return err
 	}
+	stackGitSourcePlan(p)
 	if err := stackEnvPlan(p); err != nil {
 		return err
 	}
@@ -272,6 +273,27 @@ func stackAtomicPlan(p *dkPlan) error {
 		return fmt.Errorf("atomic only applies to a Helm chart stack: set helm_chart_path")
 	}
 	return nil
+}
+
+// stackGitSourcePlan replaces the stack when repository_url or helm_chart_path
+// cannot change in place: POST /stacks/{id}/git moves a Git stack to another
+// URL or a Helm chart stack to another chart folder, but does not turn a
+// stack into or out of a Helm chart one, and ignores the inline URL of a stack
+// whose Source (source_id) provides it.
+func stackGitSourcePlan(p *dkPlan) {
+	if p.creates {
+		return
+	}
+	for _, key := range []string{"repository_url", "helm_chart_path"} {
+		if !p.HasChange(key) {
+			continue
+		}
+		prior, _ := p.old[key].(string)
+		if p.unknown[key] || prior == "" || dkString(p.dkBag, key) == "" || dkString(p.dkBag, "method") != "repository" ||
+			(key == "repository_url" && (dkInt(p.dkBag, "source_id") != 0 || p.HasChange("source_id"))) {
+			p.ForceNew(key)
+		}
+	}
 }
 
 // stackKubernetesOptionKeys are the Portainer 3.0 Kubernetes apply policies.

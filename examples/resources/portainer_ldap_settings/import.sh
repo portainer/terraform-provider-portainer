@@ -1,0 +1,1 @@
+terraform import portainer_ldap_settings.example portainer-ldap-settings

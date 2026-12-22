@@ -13,16 +13,7 @@ The `portainer_docker_image` data source allows you to look up an existing Docke
 
 ### Look up a Docker image by name
 
-```hcl
-data "portainer_docker_image" "nginx" {
-  endpoint_id = 1
-  name        = "nginx:latest"
-}
-
-output "image_id" {
-  value = data.portainer_docker_image.nginx.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_docker_image/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

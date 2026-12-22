@@ -35,10 +35,26 @@ This resource creates a Helm repository association for a specific user. Deletin
 
 ## Import
 
-Helm user repositories can be imported using the repository ID:
+Helm user repositories can be imported as `<user_id>:<id>`, the owning user's ID and the repository ID:
 
 ```bash
-terraform import portainer_helm_user_repository.bitnami 5
+terraform import portainer_helm_user_repository.bitnami 1:5
 ```
 
-Note: After import, you must set `user_id` in config for subsequent reads to work.
+The repository ID alone (`terraform import portainer_helm_user_repository.bitnami 5`), the only form before v3.2.0, is still accepted, but it leaves `user_id` unknown, so the read after the import cannot find the repository.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the owner as `user_id` and the repository ID as `id` in an `import` block. The ID string above keeps working.
+
+```hcl
+import {
+  to = portainer_helm_user_repository.example
+  identity = {
+    user_id = 1
+    id      = "5"
+  }
+}
+```
+
+`terraform query` (Terraform 1.14+) with the [`portainer_helm_user_repository` list resource](../list-resources/helm_user_repository.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

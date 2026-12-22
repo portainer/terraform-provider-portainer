@@ -17,16 +17,7 @@ Ends every session of a client of Portainer's OIDC provider, or only one user's 
 
 ## Example Usage
 
-```hcl
-resource "portainer_oidc_client_sessions_end" "this" {
-  client_id = tonumber(portainer_oidc_client.grafana.id)
-  user_id   = var.user_id
-
-  triggers = {
-    reason = var.reason
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_oidc_client_sessions_end/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

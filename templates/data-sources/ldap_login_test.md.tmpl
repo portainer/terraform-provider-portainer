@@ -13,25 +13,9 @@ Tries a set of credentials against an LDAP directory and reports whether the dir
 
 ## Example Usage
 
-```hcl
-data "portainer_ldap_login_test" "alice" {
-  url       = "ldap.example.com:389"
-  reader_dn = "cn=readonly,dc=example,dc=com"
-  password  = var.ldap_password
+{{ codefile "hcl" "examples/data-sources/portainer_ldap_login_test/data-source.tf" }}
 
-  search {
-    base_dn             = "ou=people,dc=example,dc=com"
-    user_name_attribute = "uid"
-  }
-
-  username      = "alice"
-  test_password = var.alice_password
-}
-
-output "alice_can_log_in" {
-  value = data.portainer_ldap_login_test.alice.valid
-}
-```
+The connection arguments added in v3.2.0 (`urls`, `server_type`, `tls`, `tls_ca_cert`, `tls_cert`, `tls_key` and the `kerberos` block) work as on [`portainer_ldap_check`](ldap_check.md), including LDAPS with a custom CA.
 
 {{ .SchemaMarkdown | trimspace }}
 

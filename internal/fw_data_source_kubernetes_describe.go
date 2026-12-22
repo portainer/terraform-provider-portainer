@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func newKubernetesDescribeDataSource() datasource.DataSource {
@@ -20,17 +21,27 @@ func newKubernetesDescribeDataSource() datasource.DataSource {
 			// Computed attributes
 			"describe": k8sDSComputedString("Output of `kubectl describe` for the resource, as plain text."),
 		},
-	}, nil, kubernetesDescribeRead)
+	}, kubernetesDescribeRead)
 }
 
-func kubernetesDescribeRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
+type kubernetesDescribeDSModel struct {
+	ID            types.String `tfsdk:"id"`
+	EnvironmentID types.Int64  `tfsdk:"environment_id"`
+	Kind          types.String `tfsdk:"kind"`
+	Name          types.String `tfsdk:"name"`
+	Namespace     types.String `tfsdk:"namespace"`
+	Describe      types.String `tfsdk:"describe"`
+}
+
+func kubernetesDescribeRead(ctx context.Context, client *APIClient, m *kubernetesDescribeDSModel) error {
+	envID := m.EnvironmentID.ValueInt64()
+	kind, name, namespace := m.Kind.ValueString(), m.Name.ValueString(), m.Namespace.ValueString()
 
 	q := url.Values{}
-	q.Set("kind", d.Get("kind").(string))
-	q.Set("name", d.Get("name").(string))
-	if v, ok := d.GetOk("namespace"); ok {
-		q.Set("namespace", v.(string))
+	q.Set("kind", kind)
+	q.Set("name", name)
+	if namespace != "" {
+		q.Set("namespace", namespace)
 	}
 
 	var result struct {
@@ -38,13 +49,10 @@ func kubernetesDescribeRead(ctx context.Context, client *APIClient, d *k8sDSData
 	}
 	target := fmt.Sprintf("%s/kubernetes/%d/describe?%s", client.Endpoint, envID, q.Encode())
 	if err := doJSON(ctx, client, http.MethodGet, target, nil, &result); err != nil {
-		return fmt.Errorf("failed to describe %s/%s: %w", d.Get("kind").(string), d.Get("name").(string), err)
+		return fmt.Errorf("failed to describe %s/%s: %w", kind, name, err)
 	}
 
-	if err := d.Set("describe", result.Describe); err != nil {
-		return err
-	}
-
-	d.SetID(fmt.Sprintf("%d/%s/%s/%s", envID, d.Get("namespace").(string), d.Get("kind").(string), d.Get("name").(string)))
+	m.Describe = types.StringValue(result.Describe)
+	m.ID = types.StringValue(fmt.Sprintf("%d/%s/%s/%s", envID, namespace, kind, name))
 	return nil
 }

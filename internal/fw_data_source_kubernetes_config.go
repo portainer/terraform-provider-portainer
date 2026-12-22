@@ -33,17 +33,23 @@ func newKubernetesConfigDataSource() datasource.DataSource {
 				Description: "The generated kubeconfig, as YAML. It carries a bearer token for the calling user, so it is a credential in its own right and is stored in state as a sensitive value.",
 			},
 		},
-	}, nil, kubernetesConfigRead)
+	}, kubernetesConfigRead)
 }
 
-func kubernetesConfigRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
+type kubernetesConfigDSModel struct {
+	ID                    types.String  `tfsdk:"id"`
+	EnvironmentIDs        []types.Int64 `tfsdk:"environment_ids"`
+	ExcludeEnvironmentIDs []types.Int64 `tfsdk:"exclude_environment_ids"`
+	Kubeconfig            types.String  `tfsdk:"kubeconfig"`
+}
+
+func kubernetesConfigRead(ctx context.Context, client *APIClient, m *kubernetesConfigDSModel) error {
 	q := url.Values{}
-	for attr, param := range map[string]string{"environment_ids": "ids", "exclude_environment_ids": "excludeIds"} {
-		if v, ok := d.GetOk(attr); ok {
-			for _, id := range toIntSlice(v.([]interface{})) {
-				q.Add(param, strconv.Itoa(id))
-			}
-		}
+	for _, id := range m.EnvironmentIDs {
+		q.Add("ids", strconv.FormatInt(id.ValueInt64(), 10))
+	}
+	for _, id := range m.ExcludeEnvironmentIDs {
+		q.Add("excludeIds", strconv.FormatInt(id.ValueInt64(), 10))
 	}
 	target := client.Endpoint + "/kubernetes/config"
 	if len(q) > 0 {
@@ -60,10 +66,7 @@ func kubernetesConfigRead(ctx context.Context, client *APIClient, d *k8sDSData) 
 		return fmt.Errorf("failed to generate a kubeconfig: status %d: %s", status, strings.TrimSpace(string(body)))
 	}
 
-	if err := d.Set("kubeconfig", string(body)); err != nil {
-		return err
-	}
-
-	d.SetID("kubernetes-config-" + strconv.FormatInt(makeTimestamp(), 10))
+	m.Kubeconfig = types.StringValue(string(body))
+	m.ID = types.StringValue("kubernetes-config-" + strconv.FormatInt(makeTimestamp(), 10))
 	return nil
 }

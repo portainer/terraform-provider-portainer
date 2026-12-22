@@ -8,11 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 )
 
-var newDockerConfigDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_docker_config",
-	schema:     dsDockerConfigSchema,
-	read:       dsDockerConfigRead,
-})
+var newDockerConfigDataSource = newModelDataSource("docker_config", dsDockerConfigSchema, dsDockerConfigRead)
 
 func dsDockerConfigSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -24,9 +20,9 @@ func dsDockerConfigSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsDockerConfigRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	endpointID := dkInt(d, "endpoint_id")
-	name := dkString(d, "name")
+func dsDockerConfigRead(ctx context.Context, client *APIClient, m *dsDockerLookupModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	name := m.Name.ValueString()
 
 	path := fmt.Sprintf("/endpoints/%d/docker/configs", endpointID)
 	var configs []struct {
@@ -41,7 +37,7 @@ func dsDockerConfigRead(ctx context.Context, d *dkBag, client *APIClient) error 
 
 	for _, c := range configs {
 		if c.Spec.Name == name {
-			d.SetID(c.ID)
+			m.ID = idValue(c.ID)
 			return nil
 		}
 	}

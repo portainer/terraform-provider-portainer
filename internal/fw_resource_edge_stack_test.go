@@ -16,6 +16,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // fakeEdgeStacks is a stateful stand-in for Portainer's edge stack API: the
@@ -27,6 +28,10 @@ type fakeEdgeStacks struct {
 	stacks map[int]map[string]interface{}
 	// bodies keeps every JSON body (or multipart fields) by "METHOD path".
 	bodies map[string][]map[string]interface{}
+	// community makes the fake ignore the Business Edition 2.45 fields
+	// (RetryPeriod, DeployerOptions.Prune/RemoveVolumes, the Git Helm chart),
+	// as Community Edition does.
+	community bool
 }
 
 func newFakeEdgeStacks(m *MockServer, ids ...int) *fakeEdgeStacks {
@@ -176,19 +181,23 @@ func (f *fakeEdgeStacks) fromCreate(method string, body map[string]interface{}) 
 			_ = json.Unmarshal([]byte(opts), &o)
 			s["KubernetesOptions"] = edgeStackKubernetesOptions(o)
 		}
+		f.applyBusiness(s, body)
 		return s
 	}
 	s["Name"], s["EdgeGroups"], s["DeploymentType"] = body["name"], body["edgeGroups"], body["deploymentType"]
 	s["UseManifestNamespaces"], s["Registries"] = body["useManifestNamespaces"], body["registries"]
+	s["PrePullImage"], s["RetryDeploy"] = body["prePullImage"] == true, body["retryDeploy"] == true
 	if v, ok := body["envVars"]; ok {
 		s["EnvVars"] = v
 	}
 	if k := edgeStackKubernetesOptions(body["deployerOptions"]); k != nil {
 		s["KubernetesOptions"] = k
 	}
+	f.applyBusiness(s, body)
 	if method == "repository" {
 		git := map[string]interface{}{
 			"URL": body["repositoryURL"], "ReferenceName": body["repositoryReferenceName"], "ConfigFilePath": body["filePathInRepository"],
+			"TLSSkipVerify": body["tlsSkipVerify"] == true,
 		}
 		if body["repositoryAuthentication"] == true {
 			git["Authentication"] = map[string]interface{}{"Username": body["repositoryUsername"], "GitCredentialID": body["repositoryGitCredentialID"]}
@@ -205,6 +214,47 @@ func (f *fakeEdgeStacks) fromCreate(method string, body map[string]interface{}) 
 		f.applyAutoUpdate(s, body)
 	}
 	return s
+}
+
+// applyBusiness records the Business Edition 2.45 fields a create or update
+// body sets, unless the fake plays Community Edition.
+func (f *fakeEdgeStacks) applyBusiness(s, body map[string]interface{}) {
+	if f.community {
+		return
+	}
+	if v, ok := body["retryPeriod"].(float64); ok {
+		s["RetryPeriod"] = v
+	}
+	if v, ok := body["RetryPeriod"].(string); ok {
+		n, _ := strconv.Atoi(v)
+		s["RetryPeriod"] = n
+	}
+	opts := body["deployerOptions"]
+	if v, ok := body["DeployerOptions"].(string); ok {
+		_ = json.Unmarshal([]byte(v), &opts)
+	}
+	if o, ok := opts.(map[string]interface{}); ok {
+		d := map[string]interface{}{}
+		for _, key := range []string{"Prune", "RemoveVolumes"} {
+			if v, ok := o[key]; ok {
+				d[key] = v
+			}
+		}
+		if len(d) > 0 {
+			s["DeployerOptions"] = d
+		}
+	}
+	if h, ok := body["helmConfig"].(map[string]interface{}); ok {
+		// Like Portainer, the whole HelmConfig is replaced; Atomic is always
+		// reported, Namespace and Timeout only when set.
+		stored := map[string]interface{}{"ChartPath": h["ChartPath"], "ValuesFiles": h["ValuesFiles"], "Atomic": h["Atomic"] == true}
+		for _, key := range []string{"Namespace", "Timeout"} {
+			if v, _ := h[key].(string); v != "" {
+				stored[key] = v
+			}
+		}
+		s["HelmConfig"] = stored
+	}
 }
 
 func (f *fakeEdgeStacks) applyAutoUpdate(s, body map[string]interface{}) {
@@ -238,12 +288,15 @@ func (f *fakeEdgeStacks) applyUpdate(s map[string]interface{}, suffix string, bo
 		if k := edgeStackKubernetesOptions(body["deployerOptions"]); k != nil {
 			s["KubernetesOptions"] = k
 		}
+		f.applyBusiness(s, body)
 	default:
 		s["Name"], s["EdgeGroups"], s["Registries"], s["EnvVars"] = body["name"], body["edgeGroups"], body["registries"], body["envVars"]
 		s["UseManifestNamespaces"], s["PrePullImage"], s["RePullImage"] = body["useManifestNamespaces"], body["prePullImage"], body["rePullImage"]
+		s["RetryDeploy"] = body["retryDeploy"]
 		if k := edgeStackKubernetesOptions(body["deployerOptions"]); k != nil {
 			s["KubernetesOptions"] = k
 		}
+		f.applyBusiness(s, body)
 	}
 }
 
@@ -386,6 +439,10 @@ func TestEdgeStackResource_FileMultipart(t *testing.T) {
 	}
 	if form["DeployerOptions"] != `{"KubernetesForceApply":true}` {
 		t.Errorf("DeployerOptions: got %v", form["DeployerOptions"])
+	}
+	// Business Edition 2.45.6 and 3.2 reject a file upload without one.
+	if form["StaggerConfig"] != `{"StaggerOption":1}` {
+		t.Errorf("a file upload without stagger_config must send the default stagger option, got %v", form["StaggerConfig"])
 	}
 	update := fake.last("PUT ")
 	if _, ok := update["stackFileContent"]; ok || update["rePullImage"] != true {
@@ -548,8 +605,14 @@ func TestEdgeStackResource_FromSource(t *testing.T) {
   file_path_in_repository = "edge/compose.yml"
 }`)},
 	})
-	if got := fake.last("POST repository")["sourceID"]; got != float64(6) {
+	create := fake.last("POST repository")
+	if got := create["sourceID"]; got != float64(6) {
 		t.Errorf("payload.sourceID: expected 6, got %v", got)
+	}
+	for _, key := range []string{"tlsSkipVerify", "helmConfig", "retryPeriod", "deployerOptions"} {
+		if _, ok := create[key]; ok {
+			t.Errorf("%s sent while unset: %v", key, create)
+		}
 	}
 }
 
@@ -576,6 +639,56 @@ func TestEdgeStackResource_WriteOnlyRepositoryPassword(t *testing.T) {
 	if got := fake.last("POST repository")["repositoryPassword"]; got != "git-token-2" {
 		t.Errorf("repositoryPassword: expected the write-only value, got %v", got)
 	}
+}
+
+// TestEdgeStackResource_HelmResolvedChartVersion: Portainer 2.45.6 and 3.2
+// record the exact chart version they deployed when chart_version is left out.
+// The plan keeps that version instead of planning a change on every run, and
+// an update sends it back, so the stack stays on the version it runs.
+func TestEdgeStackResource_HelmResolvedChartVersion(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	fake := newFakeEdgeStacks(mock, 1, 2)
+	hcl := func(groups string) string {
+		return mockProviderConfig(mock) + `resource "portainer_edge_stack" "s" {
+  name            = "chart"
+  deployment_type = 1
+  edge_groups     = ` + groups + `
+  helm_config {
+    chart_url  = "https://charts.example.com"
+    chart_name = "nginx"
+  }
+}`
+	}
+	resolve := func() {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		for _, s := range fake.stacks {
+			if h, ok := s["HelmConfig"].(map[string]interface{}); ok && h["ChartVersion"] == nil {
+				h["ChartVersion"] = "4.5.6"
+			}
+		}
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			edgeStackStep(hcl("[1]")),
+			{PreConfig: resolve, Config: hcl("[1]"), PlanOnly: true},
+			{
+				Config: hcl("[1, 2]"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_edge_stack.s", "helm_config.0.chart_version", "4.5.6"),
+					func(*terraform.State) error {
+						helm, _ := fake.last("PUT /helmRepo")["HelmConfig"].(map[string]interface{})
+						if helm["ChartVersion"] != "4.5.6" {
+							return fmt.Errorf("the update must redeploy the recorded chart version, sent %v", helm)
+						}
+						return nil
+					},
+				),
+			},
+		},
+	})
 }
 
 // TestEdgeStackResource_Helm: the Helm repository method creates and updates
@@ -1180,4 +1293,379 @@ func TestEdgeStackResource_ImportReadsPerDeviceAndStagger(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestEdgeStackResource_DockerDeployerOptionsAndRetryPeriod: prune,
+// remove_volumes and retry_period are sent on create and on update when
+// configured, changed in place, read back, and not sent once removed; prune is
+// rejected on a Kubernetes stack.
+func TestEdgeStackResource_DockerDeployerOptionsAndRetryPeriod(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	fake := newFakeEdgeStacks(mock, 1)
+	hcl := func(content, extra string) string {
+		return mockProviderConfig(mock) + fmt.Sprintf(`resource "portainer_edge_stack" "s" {
+  name               = "compose"
+  deployment_type    = 0
+  edge_groups        = [1]
+  stack_file_content = %q
+  retry_deploy       = true
+  %s
+}`, content, extra)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				Config: mockProviderConfig(mock) + `resource "portainer_edge_stack" "s" {
+  name               = "k8s"
+  deployment_type    = 1
+  edge_groups        = [1]
+  stack_file_content = "kind: List"
+  remove_volumes     = true
+}`,
+				ExpectError: edgeErrRe("remove_volumes only applies to deployment_type = 0 (Docker Compose)"),
+			},
+			edgeStackStep(hcl("v1", "prune = true\n  remove_volumes = false\n  retry_period = 120"),
+				resource.TestCheckResourceAttr("portainer_edge_stack.s", "prune", "true"),
+				resource.TestCheckResourceAttr("portainer_edge_stack.s", "remove_volumes", "false"),
+				resource.TestCheckResourceAttr("portainer_edge_stack.s", "retry_period", "120"),
+			),
+			{
+				Config: hcl("v1", "prune = false\n  remove_volumes = true\n  retry_period = 300"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("portainer_edge_stack.s", plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_edge_stack.s", "prune", "false"),
+					resource.TestCheckResourceAttr("portainer_edge_stack.s", "remove_volumes", "true"),
+					resource.TestCheckResourceAttr("portainer_edge_stack.s", "retry_period", "300"),
+				),
+			},
+			{Config: hcl("v1", "prune = false\n  remove_volumes = true\n  retry_period = 300"), PlanOnly: true},
+			edgeStackStep(hcl("v2", ""),
+				resource.TestCheckNoResourceAttr("portainer_edge_stack.s", "prune"),
+				resource.TestCheckNoResourceAttr("portainer_edge_stack.s", "retry_period"),
+			),
+		},
+	})
+
+	create := fake.last("POST string")
+	if opts, _ := create["deployerOptions"].(map[string]interface{}); opts["Prune"] != true || opts["RemoveVolumes"] != false || len(opts) != 2 {
+		t.Errorf("create deployerOptions: got %v", create["deployerOptions"])
+	}
+	if create["retryPeriod"] != float64(120) {
+		t.Errorf("create retryPeriod: got %v", create["retryPeriod"])
+	}
+	updates := fake.bodies["PUT "]
+	if len(updates) != 2 {
+		t.Fatalf("expected 2 updates, got %d", len(updates))
+	}
+	if opts, _ := updates[0]["deployerOptions"].(map[string]interface{}); opts["Prune"] != false || opts["RemoveVolumes"] != true {
+		t.Errorf("update deployerOptions: got %v", updates[0]["deployerOptions"])
+	}
+	if updates[0]["retryPeriod"] != float64(300) {
+		t.Errorf("update retryPeriod: got %v", updates[0]["retryPeriod"])
+	}
+	for _, key := range []string{"deployerOptions", "retryPeriod"} {
+		if _, ok := updates[1][key]; ok {
+			t.Errorf("%s sent after it was removed: %v", key, updates[1])
+		}
+	}
+}
+
+// TestEdgeStackResource_FileRetryPeriod: the multipart create sends
+// RetryPeriod and the Docker deployer options as form fields.
+func TestEdgeStackResource_FileRetryPeriod(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	fake := newFakeEdgeStacks(mock, 1)
+	fp := filepath.Join(t.TempDir(), "docker-compose.yml")
+	if err := os.WriteFile(fp, []byte("services: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{edgeStackStep(mockProviderConfig(mock)+fmt.Sprintf(`resource "portainer_edge_stack" "s" {
+  name            = "file"
+  deployment_type = 0
+  edge_groups     = [1]
+  stack_file_path = %q
+  retry_period    = 60
+  prune           = true
+}`, fp), resource.TestCheckResourceAttr("portainer_edge_stack.s", "retry_period", "60"))},
+	})
+	form := fake.last("POST file")
+	if form["RetryPeriod"] != "60" || form["DeployerOptions"] != `{"Prune":true}` {
+		t.Errorf("unexpected multipart fields %v", form)
+	}
+}
+
+// TestEdgeStackResource_GitHelmChart: a Kubernetes Git stack deploying the
+// Helm chart in the repository. The chart folder and values files are sent on
+// create and on the git update, a new folder is applied in place,
+// tlsskip_verify is sent on create and replaces the stack when it changes, and
+// the chart is rejected on a Compose stack or together with helm_config.
+func TestEdgeStackResource_GitHelmChart(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	fake := newFakeEdgeStacks(mock, 1, 2)
+	hcl := func(chart, extra string) string {
+		return mockProviderConfig(mock) + fmt.Sprintf(`resource "portainer_edge_stack" "s" {
+  name            = "chart"
+  deployment_type = 1
+  edge_groups     = [1]
+  repository_url  = "https://github.com/acme/charts.git"
+  helm_chart_path = %q
+  %s
+}`, chart, extra)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				Config: mockProviderConfig(mock) + `resource "portainer_edge_stack" "s" {
+  name            = "chart"
+  deployment_type = 0
+  edge_groups     = [1]
+  repository_url  = "https://github.com/acme/charts.git"
+  helm_chart_path = "charts/app"
+}`,
+				ExpectError: edgeErrRe("helm_chart_path only applies to deployment_type = 1 (Kubernetes)"),
+			},
+			{
+				Config: hcl("charts/app", `helm_config {
+    chart_url  = "https://charts.example.com"
+    chart_name = "app"
+  }`),
+				ExpectError: edgeErrRe("helm_chart_path (a chart in the Git repository) conflicts with helm_config"),
+			},
+			edgeStackStep(hcl("charts/app", `additional_helm_values_files = ["values.yaml", "values-prod.yaml"]
+  tlsskip_verify = true`),
+				resource.TestCheckResourceAttr("portainer_edge_stack.s", "helm_chart_path", "charts/app"),
+				resource.TestCheckResourceAttr("portainer_edge_stack.s", "additional_helm_values_files.#", "2"),
+				resource.TestCheckResourceAttr("portainer_edge_stack.s", "tlsskip_verify", "true"),
+				resource.TestCheckResourceAttr("portainer_edge_stack.s", "helm_config.#", "0"),
+			),
+			{
+				Config: hcl("charts/app2", `tlsskip_verify = true`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("portainer_edge_stack.s", plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_edge_stack.s", "id", "1"),
+					resource.TestCheckResourceAttr("portainer_edge_stack.s", "helm_chart_path", "charts/app2"),
+					resource.TestCheckNoResourceAttr("portainer_edge_stack.s", "additional_helm_values_files.#"),
+				),
+			},
+			{Config: hcl("charts/app2", `tlsskip_verify = true`), PlanOnly: true},
+			{
+				ResourceName:            "portainer_edge_stack.s",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"timeouts", "relative_path", "update_interval"},
+			},
+			{
+				Config: hcl("charts/app2", ""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("portainer_edge_stack.s", plancheck.ResourceActionDestroyBeforeCreate)},
+				},
+				Check: resource.TestCheckResourceAttr("portainer_edge_stack.s", "id", "2"),
+			},
+		},
+	})
+
+	create := fake.bodies["POST repository"][0]
+	helm, _ := create["helmConfig"].(map[string]interface{})
+	if helm["ChartPath"] != "charts/app" || fmt.Sprint(helm["ValuesFiles"]) != "[values.yaml values-prod.yaml]" {
+		t.Errorf("create helmConfig: got %v", create["helmConfig"])
+	}
+	if create["tlsSkipVerify"] != true {
+		t.Errorf("create tlsSkipVerify: got %v", create["tlsSkipVerify"])
+	}
+	git := fake.last("PUT /git")
+	helm, _ = git["helmConfig"].(map[string]interface{})
+	if v, ok := helm["ValuesFiles"].([]interface{}); helm["ChartPath"] != "charts/app2" || !ok || len(v) != 0 {
+		t.Errorf("git update helmConfig: got %#v", git["helmConfig"])
+	}
+	if _, ok := fake.last("POST repository")["tlsSkipVerify"]; ok {
+		t.Errorf("tlsSkipVerify sent while unset: %v", fake.last("POST repository"))
+	}
+}
+
+// TestEdgeStackResource_GitHelmReleaseOptions: helm_namespace, helm_atomic
+// and helm_timeout of a Git Helm chart stack are sent in helmConfig on create,
+// changed in place through the git update (which carries the whole
+// helmConfig, chart path and values files included), read back while
+// configured, detected as drift, imported, and need helm_chart_path.
+func TestEdgeStackResource_GitHelmReleaseOptions(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	fake := newFakeEdgeStacks(mock, 1)
+	hcl := func(chart, extra string) string {
+		return mockProviderConfig(mock) + fmt.Sprintf(`resource "portainer_edge_stack" "s" {
+  name            = "chart"
+  deployment_type = 1
+  edge_groups     = [1]
+  repository_url  = "https://github.com/acme/charts.git"
+  %s
+  %s
+}`, chart, extra)
+	}
+	const chart = `helm_chart_path = "charts/app"
+  additional_helm_values_files = ["values.yaml"]`
+	expectUpdate := resource.ConfigPlanChecks{
+		PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("portainer_edge_stack.s", plancheck.ResourceActionUpdate)},
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				Config:      hcl("", `helm_namespace = "apps"`),
+				ExpectError: edgeErrRe(`Attribute "helm_chart_path" must be specified when "helm_namespace" is specified`),
+			},
+			{
+				Config:      hcl("", `helm_atomic = true`),
+				ExpectError: edgeErrRe(`Attribute "helm_chart_path" must be specified when "helm_atomic" is specified`),
+			},
+			{
+				Config:      hcl("", `helm_timeout = "5m0s"`),
+				ExpectError: edgeErrRe(`Attribute "helm_chart_path" must be specified when "helm_timeout" is specified`),
+			},
+			edgeStackStep(hcl(chart, `helm_namespace = "apps"
+  helm_atomic    = true
+  helm_timeout   = "5m0s"`),
+				resource.TestCheckResourceAttr("portainer_edge_stack.s", "helm_namespace", "apps"),
+				resource.TestCheckResourceAttr("portainer_edge_stack.s", "helm_atomic", "true"),
+				resource.TestCheckResourceAttr("portainer_edge_stack.s", "helm_timeout", "5m0s"),
+			),
+			{
+				Config: hcl(chart, `helm_namespace = "apps2"
+  helm_atomic    = true
+  helm_timeout   = "10m0s"`),
+				ConfigPlanChecks: expectUpdate,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_edge_stack.s", "id", "1"),
+					resource.TestCheckResourceAttr("portainer_edge_stack.s", "helm_namespace", "apps2"),
+					resource.TestCheckResourceAttr("portainer_edge_stack.s", "helm_timeout", "10m0s"),
+				),
+			},
+			{
+				// A change made in Portainer shows as drift.
+				PreConfig: func() {
+					fake.mu.Lock()
+					defer fake.mu.Unlock()
+					h := fake.stacks[1]["HelmConfig"].(map[string]interface{})
+					h["Namespace"], h["Atomic"] = "other", false
+				},
+				Config: hcl(chart, `helm_namespace = "apps2"
+  helm_atomic    = true
+  helm_timeout   = "10m0s"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+			{
+				Config: hcl(chart, `helm_namespace = "apps2"
+  helm_atomic    = true
+  helm_timeout   = "10m0s"`),
+				ConfigPlanChecks: expectUpdate,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_edge_stack.s", "helm_namespace", "apps2"),
+					resource.TestCheckResourceAttr("portainer_edge_stack.s", "helm_atomic", "true"),
+				),
+			},
+			{
+				ResourceName:            "portainer_edge_stack.s",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"timeouts", "relative_path", "update_interval"},
+			},
+			{
+				// Leaving them out is an in-place update that no longer sends them.
+				Config:           hcl(chart, ""),
+				ConfigPlanChecks: expectUpdate,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_edge_stack.s", "id", "1"),
+					resource.TestCheckNoResourceAttr("portainer_edge_stack.s", "helm_namespace"),
+					resource.TestCheckNoResourceAttr("portainer_edge_stack.s", "helm_atomic"),
+					resource.TestCheckNoResourceAttr("portainer_edge_stack.s", "helm_timeout"),
+				),
+			},
+			{Config: hcl(chart, ""), PlanOnly: true},
+		},
+	})
+
+	create, _ := fake.bodies["POST repository"][0]["helmConfig"].(map[string]interface{})
+	if create["ChartPath"] != "charts/app" || create["Namespace"] != "apps" || create["Atomic"] != true || create["Timeout"] != "5m0s" {
+		t.Errorf("create helmConfig: got %v", create)
+	}
+	updates := fake.bodies["PUT /git"]
+	if len(updates) != 3 {
+		t.Fatalf("git updates: got %d, want 3", len(updates))
+	}
+	for i, want := range []map[string]interface{}{
+		{"Namespace": "apps2", "Atomic": true, "Timeout": "10m0s"},
+		{"Namespace": "apps2", "Atomic": true, "Timeout": "10m0s"},
+		{},
+	} {
+		helm, _ := updates[i]["helmConfig"].(map[string]interface{})
+		if helm["ChartPath"] != "charts/app" || fmt.Sprint(helm["ValuesFiles"]) != "[values.yaml]" {
+			t.Errorf("git update %d: chart path and values files not carried: %v", i, helm)
+		}
+		for _, key := range []string{"Namespace", "Atomic", "Timeout"} {
+			got, sent := helm[key]
+			if w, ok := want[key]; ok != sent || got != w {
+				t.Errorf("git update %d: %s = %v (sent %v), want %v", i, key, got, sent, w)
+			}
+		}
+	}
+}
+
+// TestEdgeStackResource_GitHelmReleaseOptionsOnCommunity: a server that
+// ignores the Git Helm chart reports the release options with it.
+func TestEdgeStackResource_GitHelmReleaseOptionsOnCommunity(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	fake := newFakeEdgeStacks(mock, 1)
+	fake.community = true
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{{
+			Config: mockProviderConfig(mock) + `resource "portainer_edge_stack" "s" {
+  name            = "chart"
+  deployment_type = 1
+  edge_groups     = [1]
+  repository_url  = "https://github.com/acme/charts.git"
+  helm_chart_path = "charts/app"
+  helm_namespace  = "apps"
+  helm_atomic     = true
+  helm_timeout    = "5m0s"
+}`,
+			ExpectError: edgeErrRe("Portainer did not record helm_chart_path, helm_namespace, helm_atomic, helm_timeout for edge stack 1"),
+		}},
+	})
+}
+
+// TestEdgeStackResource_BusinessOptionsOnCommunity: a server that ignores the
+// Business Edition fields (Community Edition) is reported instead of keeping
+// values Portainer never applied.
+func TestEdgeStackResource_BusinessOptionsOnCommunity(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	fake := newFakeEdgeStacks(mock, 1)
+	fake.community = true
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{{
+			Config: mockProviderConfig(mock) + `resource "portainer_edge_stack" "s" {
+  name               = "compose"
+  deployment_type    = 0
+  edge_groups        = [1]
+  stack_file_content = "services: {}"
+  retry_period       = 30
+  prune              = true
+}`,
+			ExpectError: edgeErrRe("Portainer did not record retry_period, prune for edge stack 1"),
+		}},
+	})
 }

@@ -1,0 +1,1 @@
+terraform import portainer_backup_azure_settings.example portainer-backup-azure-settings

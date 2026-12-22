@@ -11,16 +11,7 @@ Generates a kubeconfig for the Kubernetes environments the calling user can reac
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_config" "prod" {
-  environment_ids = [1, 2]
-}
-
-resource "local_sensitive_file" "kubeconfig" {
-  filename = "${path.module}/kubeconfig.yaml"
-  content  = data.portainer_kubernetes_config.prod.kubeconfig
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_config/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

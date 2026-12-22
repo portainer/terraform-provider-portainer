@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_persistent_volume.example 5:pv-data

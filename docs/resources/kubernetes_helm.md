@@ -18,6 +18,8 @@ resource "portainer_kubernetes_helm" "example" {
   namespace      = "default"
   repo           = "https://charts.bitnami.com/bitnami"
   values         = ""
+  version        = "18.2.0"
+  atomic         = true
 }
 ```
 
@@ -34,8 +36,11 @@ resource "portainer_kubernetes_helm" "example" {
 
 ### Optional
 
+- `atomic` (Boolean) Whether Portainer installs or upgrades the release atomically: a failed install or upgrade is rolled back instead of leaving a failed release. Only used when the chart is installed or upgraded, so changing it alone calls no API.
+- `registry_id` (Number) Identifier of the Portainer registry (`portainer_registry`) hosting the chart as an OCI artifact; Portainer pulls the chart with that registry's credentials. Business Edition 2.45 or later. Changing it forces a new release.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 - `values` (String) Optional Helm values document (YAML) used to customise the release.
+- `version` (String) Version of the chart to install, an exact version (`1.2.3`) or a Helm version constraint (`~1.2`). Left out, the latest version is installed. Changing it upgrades the release in place. An exact version is compared with the release's chart version on refresh, so an upgrade or rollback made outside Terraform shows as a change.
 
 ### Read-Only
 
@@ -48,17 +53,23 @@ Optional:
 
 - `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
 - `delete` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Setting a timeout for a Delete operation is only applicable if changes are saved into state before the destroy operation occurs.
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
 
 ## Notes on Arguments and Attributes
 
 - `chart`: The name of the Helm chart (e.g. `nginx`, `redis`).
 - `namespace`: Kubernetes namespace to install the chart into (e.g. `default`).
 - `repo`: The Helm chart repository URL (e.g. `https://charts.bitnami.com/bitnami`).
+- `version`: An exact chart version (`18.2.0`) or a Helm version constraint (`~18.2`). Left out, the latest version is installed.
+- `atomic`: Roll a failed install or upgrade back instead of leaving a failed release.
+- `registry_id`: Install the chart from an OCI registry registered in Portainer (Business Edition 2.45 or later); Portainer pulls it with the registry's credentials.
 
 ## Lifecycle & Behavior
-- Terraform updates the namespace if `owner`, `annotations`, or `resource_quota` change.
-- Changing the `name` will trigger a destroy and recreate operation due to API limitations (Portainer does not support renaming namespaces).
-- You can use `terraform destroy` to delete the namespace completely.
+- Changing `version` upgrades the release in place: Portainer's install endpoint runs a Helm upgrade of an existing release. The `update` timeout applies.
+- With an exact `version`, a refresh compares it with the chart version of the deployed release, so an upgrade or rollback made outside Terraform shows as a change. A version constraint is not compared.
+- `atomic` only affects the next install or upgrade; changing it alone calls no API.
+- Changing `chart`, `name`, `namespace`, `repo`, `values`, `registry_id` or `environment_id` uninstalls the release and installs a new one.
+- `terraform destroy` uninstalls the release.
 
 ### Timeouts
 
@@ -67,6 +78,7 @@ Optional:
 | Operation | Default  | Description                              |
 |-----------|----------|------------------------------------------|
 | `create`  | 15 minutes | Time to wait for Helm chart installation |
+| `update`  | 15 minutes | Time to wait for a Helm upgrade (a `version` change) |
 | `delete`  | 10 minutes | Time to wait for Helm release deletion   |
 
 #### Example
@@ -98,3 +110,20 @@ terraform import portainer_kubernetes_helm.example 1:default:my-release
 ```
 
 After import, set `chart`, `repo`, and `values` in config to match the live release — Read only confirms the release exists and restores identity fields. The chart/repo fields are `ForceNew`, so leaving them blank after import will trigger a destroy+recreate on the next apply, not a benign diff.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `environment_id`, `namespace` and `name`, the parts of the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+```hcl
+import {
+  to = portainer_kubernetes_helm.example
+  identity = {
+    environment_id = 1
+    namespace      = "default"
+    name           = "my-release"
+  }
+}
+```
+
+As with the ID, `chart`, `repo` and `values` are not read back and must be configured. `terraform query` (Terraform 1.14+) with the [`portainer_kubernetes_helm` list resource](../list-resources/kubernetes_helm.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

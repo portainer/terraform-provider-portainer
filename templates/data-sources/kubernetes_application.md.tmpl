@@ -13,17 +13,7 @@ Inspects one application running in a Kubernetes cluster.
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_application" "web" {
-  endpoint_id = portainer_environment.prod.id
-  namespace   = "apps"
-  name        = "web"
-}
-
-output "web_pods_missing" {
-  value = data.portainer_kubernetes_application.web.total_pods - data.portainer_kubernetes_application.web.running_pods
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_application/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
