@@ -29,18 +29,18 @@ resource "portainer_cloud_provider_provision" "do_cluster" {
   cloud_provider = "digitalocean"
 
   payload = {
-    credentialID       = 1
-    name               = "do-dev-cluster"
-    region             = "nyc1"
-    nodeCount          = 3
-    nodeSize           = "s-2vcpu-4gb"
-    networkID          = "1234-abcd"
-    kubernetesVersion  = "1.25.0"
+    credentialID      = 1
+    name              = "do-dev-cluster"
+    region            = "nyc1"
+    nodeCount         = 3
+    nodeSize          = "s-2vcpu-4gb"
+    networkID         = "1234-abcd"
+    kubernetesVersion = "1.25.0"
     meta = jsonencode({
-      customTemplateID     = 0
-      groupId              = 1
-      stackName            = "dev"
-      tagIds               = [1]
+      customTemplateID = 0
+      groupId          = 1
+      stackName        = "dev"
+      tagIds           = [1]
     })
   }
 }
@@ -51,19 +51,19 @@ resource "portainer_cloud_provider_provision" "eks_cluster" {
   cloud_provider = "amazon"
 
   payload = {
-    credentialID       = 1
-    name               = "eks-dev"
-    region             = "us-east-1"
-    nodeCount          = 3
-    instanceType       = "m5.large"
-    amiType            = "BOTTLEROCKET_x86_64"
-    nodeVolumeSize     = 20
-    networkID          = "vpc-abc123"
-    kubernetesVersion  = "1.24"
+    credentialID      = 1
+    name              = "eks-dev"
+    region            = "us-east-1"
+    nodeCount         = 3
+    instanceType      = "m5.large"
+    amiType           = "BOTTLEROCKET_x86_64"
+    nodeVolumeSize    = 20
+    networkID         = "vpc-abc123"
+    kubernetesVersion = "1.24"
     meta = jsonencode({
-      groupId          = 1
-      stackName        = "eks"
-      tagIds           = [1]
+      groupId   = 1
+      stackName = "eks"
+      tagIds    = [1]
     })
   }
 }
@@ -75,23 +75,22 @@ resource "portainer_cloud_provider_provision" "aks_cluster" {
   cloud_provider = "azure"
 
   payload = {
-    credentialID        = 1
-    name                = "aks-dev"
-    region              = "eastus"
-    nodeCount           = 3
-    nodeSize            = "Standard_DS2_v2"
-    networkID           = "vnet-subnet"
-    dnsPrefix           = "aksdns"
-    resourceGroup       = "rg-dev"
-    resourceGroupName   = "rg-dev"
-    poolName            = "default"
-    tier                = "standard"
-    kubernetesVersion   = "1.24.0"
-    availabilityZones   = ["1", "2"]
+    credentialID      = 1
+    name              = "aks-dev"
+    region            = "eastus"
+    nodeCount         = 3
+    nodeSize          = "Standard_DS2_v2"
+    networkID         = "vnet-subnet"
+    dnsPrefix         = "aksdns"
+    resourceGroup     = "rg-dev"
+    resourceGroupName = "rg-dev"
+    poolName          = "default"
+    tier              = "standard"
+    kubernetesVersion = "1.24.0"
     meta = jsonencode({
-      groupId           = 1
-      stackName         = "aks"
-      tagIds            = [1]
+      groupId   = 1
+      stackName = "aks"
+      tagIds    = [1]
     })
   }
 }
@@ -103,20 +102,20 @@ resource "portainer_cloud_provider_provision" "gke_cluster" {
   cloud_provider = "gke"
 
   payload = {
-    credentialID       = 1
-    name               = "gke-dev"
-    region             = "us-central1"
-    nodeCount          = 3
-    nodeSize           = "e2-standard-2"
-    cpu                = 2
-    ram                = 4
-    hdd                = 100
-    networkID          = "gke-vpc"
-    kubernetesVersion  = "1.25"
+    credentialID      = 1
+    name              = "gke-dev"
+    region            = "us-central1"
+    nodeCount         = 3
+    nodeSize          = "e2-standard-2"
+    cpu               = 2
+    ram               = 4
+    hdd               = 100
+    networkID         = "gke-vpc"
+    kubernetesVersion = "1.25"
     meta = jsonencode({
-      groupId          = 1
-      stackName        = "gke"
-      tagIds           = [1]
+      groupId   = 1
+      stackName = "gke"
+      tagIds    = [1]
     })
   }
 }

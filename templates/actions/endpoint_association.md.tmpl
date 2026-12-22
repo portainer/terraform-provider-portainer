@@ -15,24 +15,7 @@ The `portainer_endpoint_association` action de-associates an Edge environment fr
 
 ### Run it from a lifecycle `action_trigger`
 
-```hcl
-action "portainer_endpoint_association" "edge" {
-  config {
-    endpoint_id = 12
-  }
-}
-
-resource "terraform_data" "edge_host" {
-  input = var.edge_host_serial
-
-  lifecycle {
-    action_trigger {
-      events  = [before_update]
-      actions = [action.portainer_endpoint_association.edge]
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_endpoint_association/action.tf" }}
 
 ### Run it on demand
 

@@ -13,15 +13,7 @@ Lists the custom resource definitions installed in a Kubernetes cluster.
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_custom_resource_definitions" "all" {
-  endpoint_id = portainer_environment.prod.id
-}
-
-output "crd_names" {
-  value = [for c in data.portainer_kubernetes_custom_resource_definitions.all.definitions : c.name]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_custom_resource_definitions/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

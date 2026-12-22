@@ -15,24 +15,7 @@ Rule IDs are assigned per Portainer instance, so this is the way to find a prede
 
 ## Example Usage
 
-```hcl
-data "portainer_alerting_rules" "node_not_ready" {
-  name = "Node NotReady"
-}
-
-resource "portainer_alerting_rule" "node_not_ready" {
-  rule_id = data.portainer_alerting_rules.node_not_ready.rules[0].rule_id
-  enabled = true
-}
-
-data "portainer_alerting_rules" "security" {
-  category = "security"
-}
-
-output "security_rule_names" {
-  value = data.portainer_alerting_rules.security.rules[*].name
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_alerting_rules/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

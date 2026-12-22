@@ -20,13 +20,7 @@ It is intended for **fresh Portainer installations** and behaves **idempotently*
 
 ### Initialize admin user on a fresh Portainer instance
 
-```hcl
-resource "portainer_user_admin" "init_admin_user" {
-  username    = "admin"
-  password    = var.portainer_admin_password
-  setup_token = var.portainer_setup_token # Portainer 2.45+
-}
-````
+{{ codefile "hcl" "examples/resources/portainer_user_admin/resource.tf" }}
 
 You typically run this **once**, as part of bootstrap (e.g., after deploying Portainer via Terraform).
 
@@ -69,6 +63,4 @@ You typically run this **once**, as part of bootstrap (e.g., after deploying Por
 
 This is a singleton resource representing the initial admin user. Import using the admin user's numeric ID (typically `1`):
 
-```shell
-terraform import portainer_user_admin.example 1
-```
+{{ codefile "shell" "examples/resources/portainer_user_admin/import.sh" }}

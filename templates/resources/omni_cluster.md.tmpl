@@ -13,61 +13,7 @@ Provisions a Talos cluster through Siderolabs Omni. Creating one also creates th
 
 ## Example Usage
 
-```hcl
-data "portainer_omni_talos_versions" "supported" {
-  credential_id = portainer_cloud_credentials.omni.id
-}
-
-resource "portainer_omni_cluster" "edge_fleet" {
-  credential_id      = portainer_cloud_credentials.omni.id
-  name               = "edge-fleet"
-  talos_version      = data.portainer_omni_talos_versions.supported.talos_versions[0]
-  kubernetes_version = "v1.31.0"
-
-  labels = {
-    environment = "production"
-  }
-
-  control_plane {
-    machine {
-      name             = "cp-1"
-      hostname         = "cp-1"
-      install_disk     = "/dev/sda"
-      nameservers      = ["1.1.1.1"]
-      system_disk_size = 50
-
-      interface {
-        interface = "eth0"
-        addresses = ["10.0.0.11/24"]
-
-        route {
-          network = "0.0.0.0/0"
-          gateway = "10.0.0.1"
-        }
-      }
-    }
-  }
-
-  worker {
-    name = "pool-a"
-
-    machine {
-      name         = "worker-1"
-      install_disk = "/dev/sda"
-
-      interface {
-        interface = "eth0"
-        dhcp      = true
-      }
-
-      user_disk {
-        volume_name = "data"
-        size        = 0 # take whatever space is left
-      }
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_omni_cluster/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -90,8 +36,14 @@ resource "portainer_omni_cluster" "edge_fleet" {
 
 ## Import
 
-```bash
-terraform import portainer_omni_cluster.edge_fleet 3:edge-fleet
-```
+{{ codefile "bash" "examples/resources/portainer_omni_cluster/import.sh" }}
 
 The import ID is `<credential id>:<cluster name>`. The format from before v3.0.0, `<credential id>/<cluster name>`, is still accepted. The ID of a cluster created before v3.0.0 moves to the new format on the next refresh. An imported cluster has no machine blocks in state, so they have to be supplied in the configuration - and because they are never read back, the first plan after an import will not show them as a change.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the credential ID as `credential_id` and the cluster name as `name` in an `import` block. The ID string above keeps working.
+
+{{ codefile "hcl" "examples/resources/portainer_omni_cluster/import-by-identity.tf" }}
+
+There is no list resource: Portainer has no endpoint that lists the clusters of an Omni credential. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

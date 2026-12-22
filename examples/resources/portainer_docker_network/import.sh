@@ -1,0 +1,1 @@
+terraform import portainer_docker_network.example 1:a1b2c3d4e5f6

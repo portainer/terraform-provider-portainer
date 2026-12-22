@@ -1,0 +1,1 @@
+terraform import portainer_d2k_environment.team_a 12

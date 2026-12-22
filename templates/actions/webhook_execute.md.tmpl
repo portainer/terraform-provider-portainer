@@ -17,24 +17,7 @@ The `portainer_webhook_execute` action calls a Portainer webhook: a service webh
 
 ### Run it from a lifecycle `action_trigger`
 
-```hcl
-action "portainer_webhook_execute" "redeploy" {
-  config {
-    stack_id = var.stack_webhook_id
-  }
-}
-
-resource "terraform_data" "image" {
-  input = var.image_tag
-
-  lifecycle {
-    action_trigger {
-      events  = [after_update]
-      actions = [action.portainer_webhook_execute.redeploy]
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_webhook_execute/action.tf" }}
 
 ### Run it on demand
 

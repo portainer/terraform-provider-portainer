@@ -13,37 +13,7 @@ The `portainer_kubernetes_ingress` resource allows you to deploy one-off Kuberne
 
 ## 🧩 Example Usage
 
-```hcl
-resource "portainer_kubernetes_ingress" "example" {
-  environment_id = 4
-  namespace      = "default"
-  name           = "example-ingress"
-  class_name     = "nginx"
-
-  annotations = {
-    "nginx.ingress.kubernetes.io/rewrite-target" = "/"
-  }
-
-  labels = {
-    "app" = "frontend"
-  }
-
-  hosts = ["example.com"]
-
-  tls {
-    hosts       = ["example.com"]
-    secret_name = "example-tls"
-  }
-
-  paths {
-    host         = "example.com"
-    path         = "/"
-    path_type    = "Prefix"
-    port         = 80
-    service_name = "frontend-service"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_ingresses/resource.tf" }}
 
 ---
 
@@ -79,8 +49,14 @@ resource "portainer_kubernetes_ingress" "example" {
 
 Kubernetes Ingress resources can be imported using the composite ID `environmentID:namespace:name`:
 
-```shell
-terraform import portainer_kubernetes_ingresses.example 1:default:my-ingress
-```
+{{ codefile "shell" "examples/resources/portainer_kubernetes_ingresses/import.sh" }}
 
 Import reads every argument back except `labels`: Portainer does not store them. Drift in configured hosts, paths, TLS, class and annotations is detected; annotations added by others are ignored and kept on apply.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `environment_id`, `namespace` and `name`, the parts of the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_ingresses/import-by-identity.tf" }}
+
+`terraform query` (Terraform 1.14+) with the [`portainer_kubernetes_ingresses` list resource](../list-resources/kubernetes_ingresses.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. The identity follows an in-place rename or namespace change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

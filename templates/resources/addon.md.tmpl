@@ -13,31 +13,11 @@ Installs, upgrades and uninstalls an addon from the Portainer add-on store. Port
 
 ## Example Usage
 
-```hcl
-resource "portainer_addon" "portal" {
-  addon_id = "portal-template"
-  version  = "1.2.3"
-
-  values = jsonencode({
-    ingress = {
-      enabled = true
-      host    = "apps.example.com"
-    }
-    replicas = 2
-  })
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_addon/resource.tf" }}
 
 Installing from a private registry instead of the catalog's public chart reference:
 
-```hcl
-resource "portainer_addon" "portal" {
-  addon_id          = "portal-template"
-  registry_id       = portainer_registry.internal.id
-  chart             = "portainer/charts/portal"
-  image_registry_id = portainer_registry.internal.id
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_addon/resource-2.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -54,8 +34,14 @@ resource "portainer_addon" "portal" {
 
 ## Import
 
-```bash
-terraform import portainer_addon.portal portal-template
-```
+{{ codefile "bash" "examples/resources/portainer_addon/import.sh" }}
 
 The import ID is the addon's catalog identifier.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the add-on's catalog identifier as `id` in an `import` block. The ID string above keeps working.
+
+{{ codefile "hcl" "examples/resources/portainer_addon/import-by-identity.tf" }}
+
+`terraform query` (Terraform 1.14+) with the [`portainer_addon` list resource](../list-resources/addon.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

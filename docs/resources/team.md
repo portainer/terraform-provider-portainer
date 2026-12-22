@@ -29,7 +29,7 @@ resource "portainer_user" "your-user" {
   username = "youruser"
   password = "supersecurepassword"
   role     = 2
-  team_id   = portainer_team.your-team.id
+  team_id  = portainer_team.your-team.id
 }
 ```
 ## Lifecycle & Behavior
@@ -80,7 +80,7 @@ Terraform 1.12 and later can also import by resource identity: the object's nume
 
 ```hcl
 import {
-  to       = portainer_team.example
+  to = portainer_team.example
   identity = {
     id = "3"
   }

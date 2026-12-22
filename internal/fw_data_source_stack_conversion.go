@@ -10,11 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var newStackConversionDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_stack_conversion",
-	schema:     dsStackConversionSchema,
-	read:       dsStackConversionRead,
-})
+var newStackConversionDataSource = newModelDataSource("stack_conversion", dsStackConversionSchema, dsStackConversionRead)
 
 func dsStackConversionSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -28,13 +24,21 @@ func dsStackConversionSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsStackConversionRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	stackID := dkInt(d, "stack_id")
-	targetFormat := dkString(d, "target_format")
+type dsStackConversionModel struct {
+	ID           types.String      `tfsdk:"id"`
+	Files        map[string]string `tfsdk:"files"`
+	Namespace    types.String      `tfsdk:"namespace"`
+	StackID      types.Int64       `tfsdk:"stack_id"`
+	TargetFormat types.String      `tfsdk:"target_format"`
+}
+
+func dsStackConversionRead(ctx context.Context, client *APIClient, m *dsStackConversionModel) error {
+	stackID := m.StackID.ValueInt64()
+	targetFormat := m.TargetFormat.ValueString()
 
 	payload := map[string]interface{}{"targetFormat": targetFormat}
-	if v, ok := d.GetOk("namespace"); ok && v.(string) != "" {
-		payload["namespace"] = v.(string)
+	if v := m.Namespace.ValueString(); v != "" {
+		payload["namespace"] = v
 	}
 
 	var response struct {
@@ -45,14 +49,10 @@ func dsStackConversionRead(ctx context.Context, d *dkBag, client *APIClient) err
 		return fmt.Errorf("failed to convert stack %d to %s: %w", stackID, targetFormat, err)
 	}
 
-	files := make(map[string]interface{}, len(response.Files))
-	for name, content := range response.Files {
-		files[name] = content
+	m.Files = response.Files
+	if m.Files == nil {
+		m.Files = map[string]string{}
 	}
-
-	if err := d.SetFields(map[string]interface{}{"files": files}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-stack-conversion-%d-%s", stackID, targetFormat))
+	m.ID = idValue(fmt.Sprintf("portainer-stack-conversion-%d-%s", stackID, targetFormat))
 	return nil
 }

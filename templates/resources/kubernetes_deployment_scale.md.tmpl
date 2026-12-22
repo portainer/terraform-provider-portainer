@@ -19,18 +19,7 @@ Requires Portainer **2.45.0** or newer.
 
 ## Example Usage
 
-```hcl
-resource "portainer_kubernetes_deployment_scale" "web" {
-  environment_id  = 1
-  namespace       = "default"
-  deployment_name = "web"
-  replicas        = 3
-}
-
-output "web_ready_replicas" {
-  value = portainer_kubernetes_deployment_scale.web.ready_replicas
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_deployment_scale/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

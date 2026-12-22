@@ -13,12 +13,7 @@ Inspects one custom resource definition.
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_custom_resource_definition" "widgets" {
-  endpoint_id = portainer_environment.prod.id
-  name        = "widgets.example.com"
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_custom_resource_definition/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

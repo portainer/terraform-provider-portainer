@@ -15,24 +15,11 @@ The `portainer_endpoint_group` list resource lists the Portainer environment (en
 
 ### List everything (`main.tfquery.hcl`)
 
-```hcl
-list "portainer_endpoint_group" "all" {
-  provider = portainer
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_endpoint_group/list-resource.tfquery.hcl" }}
 
 ### Filter and include the full resource
 
-```hcl
-list "portainer_endpoint_group" "selected" {
-  provider         = portainer
-  include_resource = true
-
-  config {
-    name = "production"
-  }
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_endpoint_group/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
 
 ```shell
 terraform query

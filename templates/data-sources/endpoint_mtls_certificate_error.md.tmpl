@@ -13,15 +13,7 @@ Reads the parsed X.509 details of the mTLS certificate whose rejection is keepin
 
 ## Example Usage
 
-```hcl
-data "portainer_endpoint_mtls_certificate_error" "agent" {
-  endpoint_id = portainer_endpoint_trust.shop_floor_3.endpoint_id
-}
-
-output "rejected_certificate_expiry" {
-  value = data.portainer_endpoint_mtls_certificate_error.agent.valid_not_after
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_endpoint_mtls_certificate_error/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

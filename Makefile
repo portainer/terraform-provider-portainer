@@ -12,6 +12,8 @@ help:
 	@echo "  validate               Validate Terraform configuration in each project"
 	@echo "  fmt-check              Check formatting of Terraform files"
 	@echo "  fmt                    Format Terraform files"
+	@echo "  examples-fmt-check     Check formatting of every file under examples/ (docs snippets included)"
+	@echo "  examples-fmt           Format every file under examples/"
 	@echo "  docs                   Generate terraform-docs in each project (if main.tf exists)"
 	@echo "  docs-generate          Generate docs/ from templates/ and the provider schema (tfplugindocs)"
 	@echo "  docs-validate          Validate docs/ against the Terraform Registry rules (tfplugindocs)"
@@ -34,7 +36,7 @@ help:
 	@echo "  k3d-status             Show Kubernetes nodes"
 	@echo "  k8s-deploy-agent       Deploy Portainer agent into K8s via LoadBalancer"
 	@echo "  k3d-connect-portainer  Connect Portainer container to k3d network"
-	@echo "  k3d-export-ip          Extract K3d IP and save terraform.tfvars"
+	@echo "  k3d-export-ip          Wait for the k3d agent; in CI export ACC_K8S_AGENT_ADDRESS"
 	@echo "  install-kubectl        Install latest kubectl CLI (auto-detects OS/arch)"
 	@echo "  go-fmt-check           Check formatting of Go source files"
 	@echo "  go-fmt                 Format Go source files"
@@ -54,6 +56,12 @@ help:
 	@echo ""
 
 ### Terraform
+# The Terraform projects under examples/. examples/{resources,data-sources,
+# ephemeral-resources,list-resources,provider} and examples/actions/portainer_*
+# hold the snippets the docs embed (tfplugindocs layout), not projects:
+# examples-fmt-check covers them.
+EXAMPLE_PROJECTS = find examples -mindepth 1 -maxdepth 1 -type d -not -name resources -not -name data-sources -not -name ephemeral-resources -not -name list-resources -not -name provider
+
 .PHONY: build
 build:
 	go build -o terraform-provider-portainer
@@ -65,7 +73,7 @@ install-plugin:
 
 .PHONY: init
 init:
-	@for project in $$(find examples -type d -mindepth 1 -maxdepth 1); do \
+	@for project in $$($(EXAMPLE_PROJECTS)); do \
 		$(MAKE) _terraform TDIR=$$project TCMD="init -upgrade" ; \
 	done
 	@for project in $$(find e2e-tests -type d -mindepth 1 -maxdepth 1); do \
@@ -74,7 +82,7 @@ init:
 
 .PHONY: validate
 validate:
-	@for project in $$(find examples -type d -mindepth 1 -maxdepth 1); do \
+	@for project in $$($(EXAMPLE_PROJECTS)); do \
 		$(MAKE) _terraform TDIR=$$project TCMD=validate ; \
 	done
 	@for project in $$(find e2e-tests -type d -mindepth 1 -maxdepth 1); do \
@@ -83,7 +91,7 @@ validate:
 
 .PHONY: fmt-check
 fmt-check:
-	@for project in $$(find examples -type d -mindepth 1 -maxdepth 1); do \
+	@for project in $$($(EXAMPLE_PROJECTS)); do \
 		$(MAKE) _terraform TDIR=$$project TCMD="fmt -check" ; \
 	done
 	@for project in $$(find e2e-tests -type d -mindepth 1 -maxdepth 1); do \
@@ -92,12 +100,23 @@ fmt-check:
 
 .PHONY: fmt
 fmt:
-	@for project in $$(find examples -type d -mindepth 1 -maxdepth 1); do \
+	@for project in $$($(EXAMPLE_PROJECTS)); do \
 		$(MAKE) _terraform TDIR=$$project TCMD="fmt" ; \
 	done
 	@for project in $$(find e2e-tests -type d -mindepth 1 -maxdepth 1); do \
 		$(MAKE) _terraform TDIR=$$project TCMD="fmt" ; \
 	done
+
+# examples-fmt-check covers every example, also the snippets the docs embed
+# with codefile/tffile (examples/resources/portainer_<name>/resource.tf, ...)
+# and the *.tfquery.hcl files.
+.PHONY: examples-fmt-check
+examples-fmt-check:
+	terraform fmt -check -recursive -diff examples/
+
+.PHONY: examples-fmt
+examples-fmt:
+	terraform fmt -recursive examples/
 
 _terraform:
 	terraform -chdir=${TDIR} ${TCMD}
@@ -105,7 +124,7 @@ _terraform:
 ### DOCS
 .PHONY: docs
 docs:
-	@for dir in $$(find examples -type d -mindepth 1 -maxdepth 1); do \
+	@for dir in $$($(EXAMPLE_PROJECTS)); do \
 		if [ -f $$dir/main.tf ]; then \
 			terraform-docs -c .terraform-docs.yml $$dir; \
 		fi; \
@@ -119,25 +138,25 @@ docs:
 ### Opentofu
 .PHONY: o-init
 o-init:
-	@for project in $$(find examples -type d -mindepth 1 -maxdepth 1); do \
+	@for project in $$($(EXAMPLE_PROJECTS)); do \
 		$(MAKE) _opentofu TDIR=$$project TCMD=init ; \
 	done
 
 .PHONY: o-validate
 o-validate:
-	@for project in $$(find examples -type d -mindepth 1 -maxdepth 1); do \
+	@for project in $$($(EXAMPLE_PROJECTS)); do \
 		$(MAKE) _opentofu TDIR=$$project TCMD=validate ; \
 	done
 
 .PHONY: o-fmt-check
 o-fmt-check:
-	@for project in $$(find examples -type d -mindepth 1 -maxdepth 1); do \
+	@for project in $$($(EXAMPLE_PROJECTS)); do \
 		$(MAKE) _opentofu TDIR=$$project TCMD="fmt -check" ; \
 	done
 
 .PHONY: o-fmt
 o-fmt:
-	@for project in $$(find examples -type d -mindepth 1 -maxdepth 1); do \
+	@for project in $$($(EXAMPLE_PROJECTS)); do \
 		$(MAKE) _opentofu TDIR=$$project TCMD="fmt" ; \
 	done
 
@@ -221,7 +240,7 @@ k3d-connect-portainer:
 k3d-export-ip:
 	@IP=$$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' k3d-mycluster-server-0); \
 	echo "💡 K3D Server IP: $$IP"; \
-	echo "portainer_environment_address = \"tcp://$$IP:9001\"" > e2e-tests/environment/terraform.tfvars; \
+	echo "ACC_K8S_AGENT_ADDRESS=tcp://$$IP:9001" >> "$${GITHUB_ENV:-/dev/null}"; \
 	echo "⏳ Waiting for the agent to answer on $$IP:9001 (it restarts once after it comes up)"; \
 	OK=0; \
 	for i in $$(seq 1 60); do \

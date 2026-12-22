@@ -308,12 +308,20 @@ func (r *kubernetesGatewayResource) Create(ctx context.Context, req resource.Cre
 	}
 	k8sfwSetApplied(ctx, k8sfwSchemaOf(ctx, r), &resp.State, data, plan, &resp.Diagnostics)
 	k8sfwMark(ctx, resp.Private, &resp.Diagnostics)
+	kubernetesGatewayIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics)
 }
 
 func (r *kubernetesGatewayResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	r.readPrivate(ctx, req, resp, req.Private, resp.Private)
+}
+
+// readPrivate is Read with the private state passed in, so a list result,
+// which has none, reads as after an import (k8sListReader).
+func (r *kubernetesGatewayResource) readPrivate(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse, priorPrivate k8sfwPrivateReader, private k8sfwPrivateWriter) {
+	kubernetesGatewayIdentity.setFromState(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	data, prior := k8sfwData(ctx, req.State, &resp.Diagnostics)
-	fromSDK := k8sfwFromSDK(ctx, req.Private, &resp.Diagnostics)
-	imported := k8sImported(ctx, req.Private, &resp.Diagnostics)
+	fromSDK := k8sfwFromSDK(ctx, priorPrivate, &resp.Diagnostics)
+	imported := k8sImported(ctx, priorPrivate, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -327,8 +335,8 @@ func (r *kubernetesGatewayResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 	k8sfwSetState(ctx, k8sfwSchemaOf(ctx, r), &resp.State, data, prior, fromSDK, &resp.Diagnostics)
-	k8sfwMark(ctx, resp.Private, &resp.Diagnostics)
-	k8sClearImported(ctx, resp.Private, &resp.Diagnostics)
+	k8sfwMark(ctx, private, &resp.Diagnostics)
+	k8sClearImported(ctx, private, &resp.Diagnostics)
 }
 
 func (r *kubernetesGatewayResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -402,7 +410,9 @@ func (r *kubernetesGatewayResource) Delete(ctx context.Context, req resource.Del
 // ImportState takes "<environment_id>:<namespace>:<name>". The first Read
 // takes every annotation and label but Portainer's own, as there is no
 // configuration yet to tell the managed ones apart.
+// The identity { environment_id, namespace, name } is joined into that ID.
 func (r *kubernetesGatewayResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	req.ID = kubernetesGatewayIdentity.importID(ctx, req, &resp.Diagnostics)
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 	k8sMarkImported(ctx, resp.Private, &resp.Diagnostics)
 }

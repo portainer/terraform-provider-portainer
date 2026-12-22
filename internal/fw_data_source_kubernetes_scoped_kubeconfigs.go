@@ -36,16 +36,35 @@ func newKubernetesScopedKubeconfigsDataSource() datasource.DataSource {
 				k8sDSField{"expires_at", types.Int64Type, "Time the kubeconfig stops working, as a Unix timestamp."},
 			),
 		},
-	}, nil, kubernetesScopedKubeconfigsRead)
+	}, kubernetesScopedKubeconfigsRead)
 }
 
-func kubernetesScopedKubeconfigsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
+type kubernetesScopedKubeconfigsDSModel struct {
+	ID                types.String                        `tfsdk:"id"`
+	EnvironmentID     types.Int64                         `tfsdk:"environment_id"`
+	ScopedKubeconfigs []kubernetesScopedKubeconfigDSModel `tfsdk:"scoped_kubeconfigs"`
+}
+
+type kubernetesScopedKubeconfigDSModel struct {
+	ID             int      `tfsdk:"id"`
+	EnvironmentID  int      `tfsdk:"environment_id"`
+	UserID         int      `tfsdk:"user_id"`
+	Username       string   `tfsdk:"username"`
+	Description    string   `tfsdk:"description"`
+	Namespaces     []string `tfsdk:"namespaces"`
+	IncludeSecrets bool     `tfsdk:"include_secrets"`
+	ServiceAccount string   `tfsdk:"service_account"`
+	Active         bool     `tfsdk:"active"`
+	CreatedAt      int      `tfsdk:"created_at"`
+	ExpiresAt      int      `tfsdk:"expires_at"`
+}
+
+func kubernetesScopedKubeconfigsRead(ctx context.Context, client *APIClient, m *kubernetesScopedKubeconfigsDSModel) error {
 	url := client.Endpoint + "/kubernetes/scoped_kubeconfigs"
 	id := "portainer-scoped-kubeconfigs"
-	envID, perEnvironment := d.GetOk("environment_id")
-	if perEnvironment {
-		url = fmt.Sprintf("%s/kubernetes/%d/scoped_kubeconfig", client.Endpoint, envID.(int))
-		id = strconv.Itoa(envID.(int)) + "/scoped_kubeconfigs"
+	if envID := m.EnvironmentID.ValueInt64(); envID != 0 {
+		url = fmt.Sprintf("%s/kubernetes/%d/scoped_kubeconfig", client.Endpoint, envID)
+		id = strconv.FormatInt(envID, 10) + "/scoped_kubeconfigs"
 	}
 
 	var items []scopedKubeconfigStatus
@@ -54,27 +73,24 @@ func kubernetesScopedKubeconfigsRead(ctx context.Context, client *APIClient, d *
 		return fmt.Errorf("failed to list scoped kubeconfigs: %w", err)
 	}
 
-	list := make([]interface{}, 0, len(items))
+	list := make([]kubernetesScopedKubeconfigDSModel, 0, len(items))
 	for _, item := range items {
-		list = append(list, map[string]interface{}{
-			"id":              item.ID,
-			"environment_id":  item.EndpointID,
-			"user_id":         item.UserID,
-			"username":        item.Username,
-			"description":     item.Description,
-			"namespaces":      item.Namespaces,
-			"include_secrets": item.IncludeSecrets,
-			"service_account": item.ServiceAccount,
-			"active":          item.Active,
-			"created_at":      item.CreatedAt,
-			"expires_at":      item.ExpiresAt,
+		list = append(list, kubernetesScopedKubeconfigDSModel{
+			ID:             item.ID,
+			EnvironmentID:  item.EndpointID,
+			UserID:         item.UserID,
+			Username:       item.Username,
+			Description:    item.Description,
+			Namespaces:     k8sDSList(item.Namespaces),
+			IncludeSecrets: item.IncludeSecrets,
+			ServiceAccount: item.ServiceAccount,
+			Active:         item.Active,
+			CreatedAt:      item.CreatedAt,
+			ExpiresAt:      item.ExpiresAt,
 		})
 	}
 
-	if err := d.Set("scoped_kubeconfigs", list); err != nil {
-		return err
-	}
-
-	d.SetID(id)
+	m.ScopedKubeconfigs = list
+	m.ID = types.StringValue(id)
 	return nil
 }

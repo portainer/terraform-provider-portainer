@@ -1,0 +1,1 @@
+terraform import portainer_helm_user_repository.bitnami 1:5

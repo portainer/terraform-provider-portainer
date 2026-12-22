@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_scoped_kubeconfig.ci 4:17

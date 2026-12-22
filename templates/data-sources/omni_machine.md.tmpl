@@ -13,16 +13,7 @@ Inspects one Omni machine, including the hardware and network detail needed to w
 
 ## Example Usage
 
-```hcl
-data "portainer_omni_machine" "cp_1" {
-  credential_id = portainer_cloud_credentials.omni.id
-  machine_name  = "cp-1"
-}
-
-output "system_disk" {
-  value = one([for d in data.portainer_omni_machine.cp_1.block_devices : d.linux_name if d.system_disk])
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_omni_machine/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

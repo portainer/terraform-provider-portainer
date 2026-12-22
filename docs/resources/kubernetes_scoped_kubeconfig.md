@@ -81,4 +81,20 @@ The import reads `namespaces`, `include_secrets`, `description` and `expiry_seco
 
 If `namespaces` is left unset or reordered after an import, only the state is updated, with a warning when unset; use `terraform apply -replace` to reissue. This applies to the first plan after the import only: once that plan has been applied (even with nothing to change), a later change of `namespaces` issues a new kubeconfig as usual. With an `import` block, which plans in the same run, it also applies to the run after it.
 
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `environment_id` and `scoped_kubeconfig_id`, the parts of the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+```hcl
+import {
+  to = portainer_kubernetes_scoped_kubeconfig.example
+  identity = {
+    environment_id       = 4
+    scoped_kubeconfig_id = 17
+  }
+}
+```
+
+As with the ID, the credential cannot be recovered: `kubeconfig` stays empty. `terraform query` (Terraform 1.14+) with the [`portainer_kubernetes_scoped_kubeconfig` list resource](../list-resources/kubernetes_scoped_kubeconfig.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.
+
 See also: the [`portainer_kubernetes_scoped_kubeconfig` ephemeral resource](../ephemeral-resources/kubernetes_scoped_kubeconfig.md) keeps the secret out of the plan and the state (Terraform >= 1.10, OpenTofu >= 1.11).

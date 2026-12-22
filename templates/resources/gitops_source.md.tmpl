@@ -13,31 +13,15 @@ The `portainer_gitops_source` resource manages a Git source in Portainer's GitOp
 
 ### Public repository
 
-```hcl
-resource "portainer_gitops_source" "infra" {
-  url      = "https://github.com/acme/infra.git"
-  name     = "infra"
-  interval = "5m"
-  public   = true
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_gitops_source/resource.tf" }}
 
 ### Private repository with access control
 
-```hcl
-resource "portainer_gitops_source" "apps" {
-  url      = "https://github.com/acme/apps.git"
-  name     = "apps"
-  interval = "10m"
+{{ codefile "hcl" "examples/resources/portainer_gitops_source/resource-private-repository-with-access-control.tf" }}
 
-  username = "ci-bot"
-  password = var.git_token
+### Private repository with a shared Git credential
 
-  public        = false
-  user_accesses = [portainer_user.deployer.id]
-  team_accesses = [portainer_team.platform.id]
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_gitops_source/resource-private-repository-with-a-shared-git-credential.tf" }}
 
 Validate the credentials before creating the source with the `portainer_gitops_source_connection` data source.
 
@@ -49,6 +33,9 @@ Validate the credentials before creating the source with the `portainer_gitops_s
 
 - `administrators_only`: Only honoured at creation time — changing it replaces the resource.
 - `id`: Identifier of the GitOps source.
+- `authentication_type`, `git_provider`, `shared_credential_id`: Business Edition 2.45 or later. Sent in the source's
+  authentication only when configured, and read back only while configured, so drift made in Portainer shows while a
+  source managed without them plans no change. With `shared_credential_id`, `username` and `password` can be left out.
 
 Portainer splits an update across two endpoints: `url`, `name`, `interval`, `tls_skip_verify` and the credentials go to the source itself, while `public`, `user_accesses` and `team_accesses` go to its access-control endpoint. The provider calls each only when its own fields changed.
 
@@ -58,9 +45,7 @@ Portainer splits an update across two endpoints: `url`, `name`, `interval`, `tls
 
 GitOps sources can be imported using their numeric ID:
 
-```shell
-terraform import portainer_gitops_source.infra 12
-```
+{{ codefile "shell" "examples/resources/portainer_gitops_source/import.sh" }}
 
 `password` is not part of the imported state — set it in the configuration afterwards.
 
@@ -68,13 +53,6 @@ terraform import portainer_gitops_source.infra 12
 
 Terraform 1.12 and later can also import by resource identity: the object's numeric ID as `id` in an `import` block. The ID string above keeps working.
 
-```hcl
-import {
-  to       = portainer_gitops_source.example
-  identity = {
-    id = "12"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_gitops_source/import-by-identity.tf" }}
 
 `terraform query` (Terraform 1.14+) with the [`portainer_gitops_source` list resource](../list-resources/gitops_source.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.1.0 on; state written by v3.0.0 gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

@@ -231,9 +231,11 @@ func (r *kubernetesIngressControllersResource) Create(ctx context.Context, req r
 	}
 	k8sfwSetApplied(ctx, k8sfwSchemaOf(ctx, r), &resp.State, data, plan, &resp.Diagnostics)
 	k8sfwMark(ctx, resp.Private, &resp.Diagnostics)
+	kubernetesIngressControllersIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics)
 }
 
 func (r *kubernetesIngressControllersResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	kubernetesIngressControllersIdentity.setFromState(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	data, prior := k8sfwData(ctx, req.State, &resp.Diagnostics)
 	fromSDK := k8sfwFromSDK(ctx, req.Private, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
@@ -264,6 +266,7 @@ func (r *kubernetesIngressControllersResource) Update(ctx context.Context, req r
 	}
 	k8sfwSetApplied(ctx, k8sfwSchemaOf(ctx, r), &resp.State, data, plan, &resp.Diagnostics)
 	k8sfwMark(ctx, resp.Private, &resp.Diagnostics)
+	kubernetesIngressControllersIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics)
 }
 
 // Delete makes the controllers available again, which is Portainer's
@@ -282,8 +285,9 @@ func (r *kubernetesIngressControllersResource) Delete(ctx context.Context, req r
 	}
 }
 
-// ImportState takes the environment ID.
+// ImportState takes the environment ID, or the identity { environment_id }.
 func (r *kubernetesIngressControllersResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	req.ID = kubernetesIngressControllersIdentity.importID(ctx, req, &resp.Diagnostics)
 	id, err := strconv.Atoi(req.ID)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("invalid import ID %q: expected <environment_id>", req.ID))

@@ -11,20 +11,10 @@ The `portainer_helm_git_dryrun` data source allows you to perform a dry-run vali
 
 ## Example Usage
 
-```hcl
-data "portainer_helm_git_dryrun" "test" {
-  endpoint_id    = 1
-  repository_url = "https://github.com/my-org/helm-charts.git"
-  reference_name = "refs/heads/main"
-  chart_path     = "charts/my-app"
-  release_name   = "my-app"
-  namespace      = "default"
-  values_files   = ["values.yaml", "values-prod.yaml"]
-}
+{{ codefile "hcl" "examples/data-sources/portainer_helm_git_dryrun/data-source.tf" }}
 
-output "rendered_manifest" {
-  value = data.portainer_helm_git_dryrun.test.manifest
-}
-```
+### From a stored GitOps source
+
+{{ codefile "hcl" "examples/data-sources/portainer_helm_git_dryrun/data-source-from-a-stored-gitops-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

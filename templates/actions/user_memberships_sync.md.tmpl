@@ -17,24 +17,7 @@ The `portainer_user_memberships_sync` action refreshes a user's team memberships
 
 ### Run it from a lifecycle `action_trigger`
 
-```hcl
-action "portainer_user_memberships_sync" "alice" {
-  config {
-    user_id = portainer_user.alice.id
-  }
-}
-
-resource "portainer_ldap_settings" "this" {
-  # ...
-
-  lifecycle {
-    action_trigger {
-      events  = [after_update]
-      actions = [action.portainer_user_memberships_sync.alice]
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_user_memberships_sync/action.tf" }}
 
 ### Run it on demand
 

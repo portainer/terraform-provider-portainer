@@ -58,26 +58,20 @@ resource "portainer_docker_volume" "clustered" {
       }
     }
 
-    secrets = [
-      {
-        key    = "vol-cred"
-        secret = "secret-ref"
-      }
-    ]
+    secrets {
+      key    = "vol-cred"
+      secret = "secret-ref"
+    }
 
     accessibility_requirements {
-      requisite = [
-        {
-          property1 = "ssd"
-          property2 = "zone-a"
-        }
-      ]
-      preferred = [
-        {
-          property1 = "nvme"
-          property2 = "zone-b"
-        }
-      ]
+      requisite {
+        property1 = "ssd"
+        property2 = "zone-a"
+      }
+      preferred {
+        property1 = "nvme"
+        property2 = "zone-b"
+      }
     }
 
     capacity_range {
@@ -210,7 +204,7 @@ Terraform 1.12 and later can also import by resource identity: the environment I
 
 ```hcl
 import {
-  to       = portainer_docker_volume.example
+  to = portainer_docker_volume.example
   identity = {
     endpoint_id = 1
     name        = "my-volume"

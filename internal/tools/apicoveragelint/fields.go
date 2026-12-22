@@ -1,18 +1,16 @@
 package main
 
 // The field check: for every request body of an operation on a covered path,
-// the top-level properties the provider never sends.
+// the properties (nested ones down to -depth levels) that the requests the
+// provider sends to that operation never set (requests.go says which names
+// those are).
 
 import (
 	"fmt"
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
-	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -125,9 +123,32 @@ func mapValue(n *yaml.Node, key string) *yaml.Node {
 }
 
 // readSpecOperations returns the operations of an openapi.yaml that have a
-// JSON or form request body, with their top-level request properties. Path
-// items and schemas may $ref other files in the spec's directory.
-func readSpecOperations(file string) ([]operation, error) {
+// JSON or form request body, with their request properties down to depth
+// levels: "Name" at the top, "Parent.Name" for a property of the object (or
+// of the array items) a top-level property holds, and so on. depth 1 lists
+// the top-level properties only. Path items and schemas may $ref other files
+// in the spec's directory.
+func readSpecOperations(file string, depth int) ([]operation, error) {
+	return readOperations(file, func(l *specLoader, doc *specDoc, method string, op *yaml.Node) ([]string, bool, error) {
+		return l.requestFields(doc, mapValue(op, "requestBody"), depth)
+	})
+}
+
+// readSpecResponses returns the GET operations of an openapi.yaml whose
+// success response is a JSON object (or an array of objects), with the
+// response properties down to depth levels.
+func readSpecResponses(file string, depth int) ([]operation, error) {
+	return readOperations(file, func(l *specLoader, doc *specDoc, method string, op *yaml.Node) ([]string, bool, error) {
+		if method != "get" {
+			return nil, false, nil
+		}
+		return l.responseFields(doc, mapValue(op, "responses"), depth)
+	})
+}
+
+// readOperations walks the operations of an openapi.yaml; fields returns
+// the fields of one, and whether it has any to check.
+func readOperations(file string, fields func(l *specLoader, doc *specDoc, method string, op *yaml.Node) ([]string, bool, error)) ([]operation, error) {
 	l := &specLoader{docs: map[string]*specDoc{}}
 	doc, err := l.load(file)
 	if err != nil {
@@ -149,12 +170,12 @@ func readSpecOperations(file string) ([]operation, error) {
 			if op == nil {
 				continue
 			}
-			fields, hasBody, err := l.requestFields(itemDoc, mapValue(op, "requestBody"))
+			f, ok, err := fields(l, itemDoc, m, op)
 			if err != nil {
 				return nil, fmt.Errorf("%s %s: %w", strings.ToUpper(m), path, err)
 			}
-			if hasBody {
-				ops = append(ops, operation{Method: strings.ToUpper(m), Path: path, Fields: fields})
+			if ok {
+				ops = append(ops, operation{Method: strings.ToUpper(m), Path: path, Fields: f})
 			}
 		}
 	}
@@ -163,7 +184,7 @@ func readSpecOperations(file string) ([]operation, error) {
 
 // requestFields lists the properties of the first JSON or form schema of a
 // requestBody. hasBody is false when the body is absent or of another type.
-func (l *specLoader) requestFields(doc *specDoc, body *yaml.Node) (fields []string, hasBody bool, err error) {
+func (l *specLoader) requestFields(doc *specDoc, body *yaml.Node, depth int) (fields []string, hasBody bool, err error) {
 	if body == nil {
 		return nil, false, nil
 	}
@@ -176,22 +197,117 @@ func (l *specLoader) requestFields(doc *specDoc, body *yaml.Node) (fields []stri
 		if media == nil {
 			continue
 		}
-		set := map[string]bool{}
-		if err := l.schemaProperties(doc, mapValue(media, "schema"), set, 0); err != nil {
-			return nil, false, err
-		}
-		for f := range set {
-			fields = append(fields, f)
-		}
-		sort.Strings(fields)
-		return fields, true, nil
+		fields, err := l.fieldList(doc, mapValue(media, "schema"), depth)
+		return fields, err == nil, err
 	}
 	return nil, false, nil
 }
 
-// schemaProperties adds the property names of a schema, following $ref and
-// merging allOf, oneOf and anyOf. Arrays and free-form maps have none.
-func (l *specLoader) schemaProperties(doc *specDoc, s *yaml.Node, into map[string]bool, depth int) error {
+// responseFields lists the properties of the JSON schema of the first
+// success (2xx) response. ok is false when there is none or it has no
+// properties (a plain string, a free-form map).
+func (l *specLoader) responseFields(doc *specDoc, responses *yaml.Node, depth int) (fields []string, ok bool, err error) {
+	if responses == nil || responses.Kind != yaml.MappingNode {
+		return nil, false, nil
+	}
+	for i := 0; i+1 < len(responses.Content); i += 2 {
+		if !strings.HasPrefix(responses.Content[i].Value, "2") {
+			continue
+		}
+		rdoc, resp, err := l.deref(doc, responses.Content[i+1])
+		if err != nil {
+			return nil, false, err
+		}
+		media := mapValue(mapValue(resp, "content"), "application/json")
+		if media == nil {
+			continue
+		}
+		fields, err := l.fieldList(rdoc, mapValue(media, "schema"), depth)
+		if err != nil {
+			return nil, false, err
+		}
+		return fields, len(fields) > 0, nil
+	}
+	return nil, false, nil
+}
+
+// fieldList returns the sorted dotted property paths of a schema.
+func (l *specLoader) fieldList(doc *specDoc, schema *yaml.Node, depth int) ([]string, error) {
+	set := map[string]bool{}
+	if depth < 1 {
+		depth = 1
+	}
+	// An array body or response stands for its items.
+	doc, schema, err := l.objectSchema(doc, schema)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.schemaFields(doc, schema, "", 1, depth, set); err != nil {
+		return nil, err
+	}
+	fields := make([]string, 0, len(set))
+	for f := range set {
+		fields = append(fields, f)
+	}
+	sort.Strings(fields)
+	return fields, nil
+}
+
+// schemaFields adds the properties of a schema under prefix, and those of
+// the objects they hold down to maxDepth levels. An array stands for its
+// items, so "Parent.Name" is a property of the items of the array Parent.
+func (l *specLoader) schemaFields(doc *specDoc, s *yaml.Node, prefix string, level, maxDepth int, into map[string]bool) error {
+	var props []schemaProp
+	if err := l.schemaProperties(doc, s, &props, map[string]bool{}, 0); err != nil {
+		return err
+	}
+	for _, p := range props {
+		name := prefix + p.name
+		into[name] = true
+		if level >= maxDepth {
+			continue
+		}
+		cdoc, child, err := l.objectSchema(p.doc, p.node)
+		if err != nil {
+			return err
+		}
+		if child != nil {
+			if err := l.schemaFields(cdoc, child, name+".", level+1, maxDepth, into); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// objectSchema returns the schema a property's object fields live in: the
+// property's own, or that of its (nested) array items.
+func (l *specLoader) objectSchema(doc *specDoc, s *yaml.Node) (*specDoc, *yaml.Node, error) {
+	for i := 0; i < 4 && s != nil; i++ {
+		var err error
+		if doc, s, err = l.deref(doc, s); err != nil {
+			return nil, nil, err
+		}
+		items := mapValue(s, "items")
+		if items == nil {
+			return doc, s, nil
+		}
+		s = items
+	}
+	return doc, s, nil
+}
+
+// schemaProp is one property of a schema, with the file its schema is in.
+type schemaProp struct {
+	name string
+	doc  *specDoc
+	node *yaml.Node
+}
+
+// schemaProperties adds the properties of a schema, following $ref and
+// merging allOf, oneOf and anyOf (the first schema naming a property wins).
+// Free-form maps have none.
+func (l *specLoader) schemaProperties(doc *specDoc, s *yaml.Node, into *[]schemaProp, seen map[string]bool, depth int) error {
 	if s == nil || depth > 16 {
 		return nil
 	}
@@ -200,8 +316,12 @@ func (l *specLoader) schemaProperties(doc *specDoc, s *yaml.Node, into map[strin
 		return err
 	}
 	if props := mapValue(s, "properties"); props != nil && props.Kind == yaml.MappingNode {
-		for i := 0; i < len(props.Content); i += 2 {
-			into[props.Content[i].Value] = true
+		for i := 0; i+1 < len(props.Content); i += 2 {
+			name := props.Content[i].Value
+			if !seen[name] {
+				seen[name] = true
+				*into = append(*into, schemaProp{name: name, doc: doc, node: props.Content[i+1]})
+			}
 		}
 	}
 	for _, comb := range []string{"allOf", "oneOf", "anyOf"} {
@@ -210,7 +330,7 @@ func (l *specLoader) schemaProperties(doc *specDoc, s *yaml.Node, into map[strin
 			continue
 		}
 		for _, sub := range list.Content {
-			if err := l.schemaProperties(doc, sub, into, depth+1); err != nil {
+			if err := l.schemaProperties(doc, sub, into, seen, depth+1); err != nil {
 				return err
 			}
 		}
@@ -219,91 +339,24 @@ func (l *specLoader) schemaProperties(doc *specDoc, s *yaml.Node, into map[strin
 }
 
 // providerFieldNames collects, lower-cased, every name the provider can send
-// in a request body, from its non-test Go files:
-//   - json struct tag names,
-//   - string keys of composite literals (map[string]any{"Name": ...}) and
-//     the string values of map[string]string literals, which map attribute
-//     names to API field names,
-//   - string indexes assigned to (body["Name"] = ...),
-//   - multipart field names: the first string argument of WriteField,
-//     CreateFormFile and helpers named like addField, the first element of
-//     [2]string{"Name", value} pairs and Field: "Name" in multipartFile.
-//
-// Portainer decodes JSON case-insensitively, hence the lower case. The check
-// is per name, not per request: a field counts as sent when any request of
-// the provider uses that name.
+// in a request body, from its non-test Go files (see collectNames). The
+// check by name compares with it: a field counts as sent when any request
+// of the provider uses that name. It is the fallback for operations no
+// request could be attributed to (see requests.go).
 func providerFieldNames(dir string) (map[string]bool, error) {
-	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	pkg, err := parsePackage(dir)
 	if err != nil {
 		return nil, err
 	}
+	return globalNames(pkg), nil
+}
+
+func globalNames(pkg *pkgSource) map[string]bool {
 	names := map[string]bool{}
-	add := func(e ast.Expr) {
-		if lit, ok := e.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-			if s, err := strconv.Unquote(lit.Value); err == nil && s != "" && !strings.ContainsAny(s, " /\n\t") {
-				names[strings.ToLower(s)] = true
-			}
-		}
+	for _, f := range pkg.files {
+		collectNames(f, names, namesRequest, pkg.funcs)
 	}
-	fset := token.NewFileSet()
-	for _, file := range files {
-		if strings.HasSuffix(file, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, file, nil, 0)
-		if err != nil {
-			return nil, err
-		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.Field:
-				if x.Tag == nil {
-					return true
-				}
-				tag, err := strconv.Unquote(x.Tag.Value)
-				if err != nil {
-					return true
-				}
-				if name, _, _ := strings.Cut(reflect.StructTag(tag).Get("json"), ","); name != "" && name != "-" {
-					names[strings.ToLower(name)] = true
-				}
-			case *ast.KeyValueExpr:
-				add(x.Key)
-				if id, ok := x.Key.(*ast.Ident); ok && id.Name == "Field" {
-					add(x.Value)
-				}
-			case *ast.AssignStmt:
-				for _, lhs := range x.Lhs {
-					if ix, ok := lhs.(*ast.IndexExpr); ok {
-						add(ix.Index)
-					}
-				}
-			case *ast.CallExpr:
-				if isFieldWriter(x.Fun) && len(x.Args) > 0 {
-					add(x.Args[0])
-				}
-			case *ast.CompositeLit:
-				// map[string]string{"storage_account_key": "StorageAccountKey"}
-				// maps attribute names to API field names.
-				if m, ok := x.Type.(*ast.MapType); ok {
-					if v, ok := m.Value.(*ast.Ident); ok && v.Name == "string" {
-						for _, elt := range x.Elts {
-							if kv, ok := elt.(*ast.KeyValueExpr); ok {
-								add(kv.Value)
-							}
-						}
-					}
-				}
-				if arr, ok := x.Type.(*ast.ArrayType); ok && arr.Len != nil && len(x.Elts) == 2 {
-					if elt, ok := arr.Elt.(*ast.Ident); ok && elt.Name == "string" {
-						add(x.Elts[0])
-					}
-				}
-			}
-			return true
-		})
-	}
-	return names, nil
+	return names
 }
 
 // isFieldWriter reports whether a call writes a multipart field whose name is
@@ -336,7 +389,33 @@ type fieldIgnore struct {
 func (ig *fieldIgnore) matches(method, path, field string) bool {
 	return (ig.Method == "*" || ig.Method == method) &&
 		(ig.Path == "*" || ig.Path == path) &&
-		(ig.Field == "*" || strings.EqualFold(ig.Field, field))
+		fieldMatch(strings.Split(ig.Field, "."), strings.Split(field, "."))
+}
+
+// fieldMatch matches a dotted field path ("Parent.Name") against a pattern,
+// segment by segment and case-insensitively. "*" matches one segment, or
+// every remaining one when it ends the pattern ("Parent.*" is everything
+// under Parent, "*" everything); a leading "**" matches any parents, so
+// "**.Name" is Name at any depth.
+func fieldMatch(pattern, field []string) bool {
+	if len(pattern) == 0 {
+		return len(field) == 0
+	}
+	if pattern[0] == "**" {
+		for i := 0; i <= len(field); i++ {
+			if fieldMatch(pattern[1:], field[i:]) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(field) == 0 {
+		return false
+	}
+	if pattern[0] == "*" {
+		return len(pattern) == 1 || fieldMatch(pattern[1:], field[1:])
+	}
+	return strings.EqualFold(pattern[0], field[0]) && fieldMatch(pattern[1:], field[1:])
 }
 
 func (ig *fieldIgnore) String() string { return ig.Method + " " + ig.Path + " " + ig.Field }
@@ -369,37 +448,79 @@ func readFieldIgnore(file string) ([]*fieldIgnore, error) {
 
 // fieldReport is the outcome of the field check.
 type fieldReport struct {
-	Operations, Fields, Sent, Ignored int
-	Missing                           []string // "<METHOD> <path> <field>"
-	Stale                             []string // ignore-fields.txt entries that match no unsent field
+	Operations, Fields, Nested, Sent, Ignored int
+	// Matched are the operations compared with the requests the provider
+	// sends to them; the others are compared by name only.
+	Matched int
+	Missing []string // "<METHOD> <path> <field>"
+	Stale   []string // ignore-fields.txt entries that match no unsent field
 }
+
+// sentNames says which names the provider sends to an operation.
+type sentNames struct {
+	// global are all the names the provider uses (the check by name).
+	global map[string]bool
+	// perRequest, when set, returns the names of the requests sent to one
+	// operation, false when no request could be attributed to it: then
+	// global applies, to its top-level fields only.
+	perRequest func(method, path string) (requestNames, bool)
+}
+
+// fieldDepth is the nesting level of a dotted field path, 1 at the top.
+func fieldDepth(f string) int { return strings.Count(f, ".") + 1 }
 
 // checkFields compares the request fields of the operations on covered paths
 // with the names the provider sends. ops may hold the same operation from
-// several specs; each field is counted once.
-func checkFields(ops []operation, patterns [][]string, sent map[string]bool, ignores []*fieldIgnore) fieldReport {
+// several specs; each field is counted once. A nested field ("Parent.Name")
+// counts as sent when its own name is among those sent, or it is part of an
+// object sent back as read; it is only checked when its parent is sent, so
+// an unsent or ignored object is reported once, and only for operations a
+// request was attributed to when perRequest is set.
+func checkFields(ops []operation, patterns [][]string, sent sentNames, ignores []*fieldIgnore) fieldReport {
 	var r fieldReport
 	seenOp := map[string]bool{}
-	seenField := map[string]bool{}
+	// status of each field key: true when sent.
+	status := map[string]bool{}
 	for _, op := range ops {
 		if !matchesAny(op.Path, patterns) {
 			continue
 		}
+		names, matched := requestNames{names: sent.global}, false
+		if sent.perRequest != nil {
+			if n, ok := sent.perRequest(op.Method, op.Path); ok {
+				names, matched = n, true
+			}
+		}
 		if !seenOp[op.Method+" "+op.Path] {
 			seenOp[op.Method+" "+op.Path] = true
 			r.Operations++
+			if matched {
+				r.Matched++
+			}
 		}
-		for _, f := range op.Fields {
+		fields := append([]string(nil), op.Fields...)
+		sort.SliceStable(fields, func(i, j int) bool { return fieldDepth(fields[i]) < fieldDepth(fields[j]) })
+		for _, f := range fields {
 			k := op.key(f)
-			if seenField[k] {
+			if _, done := status[k]; done {
 				continue
 			}
-			seenField[k] = true
+			if i := strings.LastIndex(f, "."); i >= 0 {
+				if !status[op.key(f[:i])] {
+					continue // the parent is not sent
+				}
+				if sent.perRequest != nil && !matched {
+					continue // names from anywhere say nothing about nesting
+				}
+				r.Nested++
+			}
 			r.Fields++
-			if sent[strings.ToLower(f)] {
+			if names.sends(f) {
+				status[k] = true
 				r.Sent++
 				continue
 			}
+			status[k] = false
 			ignored := false
 			for _, ig := range ignores {
 				if ig.matches(op.Method, op.Path, f) {

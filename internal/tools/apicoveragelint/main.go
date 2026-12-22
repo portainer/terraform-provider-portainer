@@ -14,29 +14,42 @@
 // Portainer release that adds paths makes this tool fail until each new path
 // is either covered or listed, so nothing new goes unnoticed.
 //
-// The field check then goes one level deeper. For every operation on a
-// covered path that has a JSON or form request body, it lists the top-level
-// properties of the request schema (following $ref, allOf, oneOf and anyOf)
-// and reports those the provider never sends. A name counts as sent when the
-// provider's non-test internal/*.go use it as a json struct tag, a string key
-// of a composite literal, a string index assigned to, or a multipart field
-// name, compared case-insensitively because Portainer decodes JSON that way.
+// The field check then goes deeper. For every operation on a covered path
+// that has a JSON or form request body, it lists the properties of the
+// request schema (following $ref, allOf, oneOf and anyOf), and those of the
+// objects and array items they hold down to -depth levels (3 by default:
+// "Parent.Child.Name"), and reports those the provider never sends. A name
+// counts as sent when the code that sends the request to that method and
+// path uses it as a json struct tag, a string key of a composite literal, a
+// string index assigned to, or a multipart field name (requests.go), compared
+// case-insensitively because Portainer decodes JSON that way. A nested field
+// is only checked when its parent is sent. Operations no request of the
+// provider could be attributed to, and every operation with
+// -per-request=false, compare with every name the provider uses anywhere.
 // The published openapi.yaml only $refs one file per area (tags.yaml, ...);
 // those must sit next to it, the tool reads local files only. Fields left out
 // on purpose are listed in ignore-fields.txt, one
 // "<METHOD> <path> <field>  # <reason>" per line, where any of the three may
-// be "*". Pass -fields=false to run the path check alone.
+// be "*" and field may be dotted ("Parent.*", "**.Name"). Pass -fields=false
+// to run the path check alone.
+//
+// -responses reports instead, without failing, the response fields of the
+// GET operations the provider calls that the code reading them never uses
+// (responses.go).
 //
 // Exit codes:
 //
-//	0 — every spec path and request field is covered or ignored
+//	0 — every spec path and request field is covered or ignored (always
+//	    for -responses and -explain, which only report)
 //	1 — one or more spec paths or request fields are neither
 //	2 — invalid invocation or I/O error
 //
 // Usage:
 //
-//	apicoveragelint -spec openapi.yaml [-spec other.yaml] [-fields=false] [root]
+//	apicoveragelint -spec openapi.yaml [-spec other.yaml] [-fields=false] [-depth 3] [-per-request=true] [root]
 //	apicoveragelint -reverse -spec openapi.yaml [-spec other.yaml] [root]
+//	apicoveragelint -responses [-response-depth 2] -spec openapi.yaml [-spec other.yaml] [root]
+//	apicoveragelint -explain "PUT /stacks/{id}" [root]
 package main
 
 import (
@@ -73,10 +86,22 @@ func main() {
 	flag.Var(&specs, "spec", "OpenAPI spec file listing the paths (repeatable)")
 	checkFieldsFlag := flag.Bool("fields", true, "also check the request fields of covered operations")
 	reverseFlag := flag.Bool("reverse", false, "only list the provider paths that no given spec has (see reverse.go)")
+	depthFlag := flag.Int("depth", 3, "nesting depth of the request fields checked (1: top-level fields only)")
+	perRequestFlag := flag.Bool("per-request", true, "compare the fields of an operation with the requests the provider sends to it (false: with every name the provider uses)")
+	responsesFlag := flag.Bool("responses", false, "only report, without failing, the response fields of the GET operations the provider calls that it never reads (see responses.go)")
+	responseDepthFlag := flag.Int("response-depth", 2, "nesting depth of the response fields reported by -responses")
+	explainFlag := flag.String("explain", "", "print the provider requests attributed to one operation (\"PUT /stacks/{id}\") and the names they use, then exit")
 	flag.Parse()
 	root := "."
 	if args := flag.Args(); len(args) > 0 {
 		root = args[0]
+	}
+	if *explainFlag != "" {
+		if err := explain(root, *explainFlag); err != nil {
+			fmt.Fprintf(os.Stderr, "apicoveragelint: %v\n", err)
+			os.Exit(2)
+		}
+		os.Exit(0)
 	}
 	if len(specs) == 0 {
 		fmt.Fprintln(os.Stderr, "apicoveragelint: at least one -spec is required")
@@ -112,6 +137,13 @@ func main() {
 		fmt.Fprintf(os.Stderr, "apicoveragelint: %v\n", err)
 		os.Exit(2)
 	}
+	if *responsesFlag {
+		if err := responseReport(root, specs, patterns, *responseDepthFlag); err != nil {
+			fmt.Fprintf(os.Stderr, "apicoveragelint: %v\n", err)
+			os.Exit(2)
+		}
+		os.Exit(0)
+	}
 	ignored, err := readIgnore(filepath.Join(root, "internal", "tools", "apicoveragelint", "ignore.txt"))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "apicoveragelint: %v\n", err)
@@ -121,7 +153,7 @@ func main() {
 	var ops []operation
 	if *checkFieldsFlag {
 		for _, file := range specs {
-			o, err := readSpecOperations(file)
+			o, err := readSpecOperations(file, *depthFlag)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "apicoveragelint: %v\n", err)
 				os.Exit(2)
@@ -167,7 +199,7 @@ func main() {
 	if len(missing) > 0 {
 		status = 1
 	}
-	if *checkFieldsFlag && !runFieldCheck(root, ops, patterns) {
+	if *checkFieldsFlag && !runFieldCheck(root, ops, patterns, *perRequestFlag) {
 		status = 1
 	}
 	os.Exit(status)
@@ -175,8 +207,8 @@ func main() {
 
 // runFieldCheck prints the field check and reports whether it passed. I/O
 // errors exit with 2.
-func runFieldCheck(root string, ops []operation, patterns [][]string) bool {
-	sent, err := providerFieldNames(filepath.Join(root, "internal"))
+func runFieldCheck(root string, ops []operation, patterns [][]string, perRequest bool) bool {
+	pkg, err := parsePackage(filepath.Join(root, "internal"))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "apicoveragelint: %v\n", err)
 		os.Exit(2)
@@ -185,6 +217,13 @@ func runFieldCheck(root string, ops []operation, patterns [][]string) bool {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "apicoveragelint: %v\n", err)
 		os.Exit(2)
+	}
+	sent := sentNames{global: globalNames(pkg)}
+	if perRequest {
+		idx := indexRequests(pkg)
+		sent.perRequest = func(method, path string) (requestNames, bool) {
+			return idx.names(method, path, namesRequest)
+		}
 	}
 	r := checkFields(ops, patterns, sent, ignores)
 	for _, e := range r.Stale {
@@ -197,7 +236,8 @@ func runFieldCheck(root string, ops []operation, patterns [][]string) bool {
 		fmt.Printf("apicoveragelint: %d of %d request fields are neither sent nor ignored.\n", len(r.Missing), r.Fields)
 		return false
 	}
-	fmt.Printf("apicoveragelint: OK — %d request fields of %d covered operations: %d sent by the provider, %d ignored with a reason.\n", r.Fields, r.Operations, r.Sent, r.Ignored)
+	fmt.Printf("apicoveragelint: OK — %d request fields (%d nested) of %d covered operations (%d matched to the requests the provider sends, %d by field name only): %d sent by the provider, %d ignored with a reason.\n",
+		r.Fields, r.Nested, r.Operations, r.Matched, r.Operations-r.Matched, r.Sent, r.Ignored)
 	return true
 }
 
@@ -270,23 +310,7 @@ func providerPatterns(dir string) ([][]string, error) {
 		parsed = append(parsed, f)
 	}
 
-	// URL helpers such as addonURL(client, id) return a path that callers
-	// extend ("addonURL(...) + \"/access\""); their result stands in for the
-	// call.
-	helpers := map[string]string{}
-	for _, f := range parsed {
-		for _, decl := range f.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil || len(fn.Body.List) != 1 {
-				continue
-			}
-			if ret, ok := fn.Body.List[0].(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
-				if s := render(ret.Results[0], nil); pathSegments(s) != nil {
-					helpers[fn.Name.Name] = s
-				}
-			}
-		}
-	}
+	helpers := urlHelpers(parsed)
 
 	seen := map[string]bool{}
 	var patterns [][]string

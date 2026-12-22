@@ -13,16 +13,7 @@ Fetches the logs of an Omni machine.
 
 ## Example Usage
 
-```hcl
-data "portainer_omni_machine_logs" "cp_1" {
-  credential_id = portainer_cloud_credentials.omni.id
-  machine_name  = "cp-1"
-}
-
-output "machine_logs" {
-  value = data.portainer_omni_machine_logs.cp_1.logs
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_omni_machine_logs/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

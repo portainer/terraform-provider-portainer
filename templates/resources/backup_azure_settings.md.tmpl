@@ -13,20 +13,7 @@ Manages Portainer's scheduled backup to Azure Blob Storage: where the archives g
 
 ## Example Usage
 
-```hcl
-resource "portainer_backup_azure_settings" "nightly" {
-  auth_method          = "servicePrincipalSecret"
-  storage_account_name = "acmebackups"
-  container_name       = "portainer"
-
-  tenant_id     = var.azure_tenant_id
-  client_id     = var.azure_client_id
-  client_secret = var.azure_client_secret
-
-  cron_rule = "0 2 * * *"
-  password  = var.backup_archive_password
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_backup_azure_settings/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -44,8 +31,6 @@ Validate the credentials first with the `portainer_backup_azure_connection` data
 
 The Azure Blob backup settings are instance-wide, so any import ID works:
 
-```shell
-terraform import portainer_backup_azure_settings.example portainer-backup-azure-settings
-```
+{{ codefile "shell" "examples/resources/portainer_backup_azure_settings/import.sh" }}
 
 Secrets (the storage account key or client secret) are not read back; set them in the configuration after the import.

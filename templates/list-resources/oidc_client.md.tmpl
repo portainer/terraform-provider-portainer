@@ -19,24 +19,11 @@ The `portainer_oidc_client` list resource lists the clients of Portainer's built
 
 ### List everything (`main.tfquery.hcl`)
 
-```hcl
-list "portainer_oidc_client" "all" {
-  provider = portainer
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_oidc_client/list-resource.tfquery.hcl" }}
 
 ### Filter and include the full resource
 
-```hcl
-list "portainer_oidc_client" "selected" {
-  provider         = portainer
-  include_resource = true
-
-  config {
-    name = "Grafana"
-  }
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_oidc_client/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
 
 ```shell
 terraform query

@@ -23,10 +23,10 @@ You can create Edge Stacks using:
 
 ```hcl
 resource "portainer_edge_stack" "example_string" {
-  name                  = "nginx-edge-string"
-  deployment_type       = 0 # 0 = Compose, 1 = Kubernetes
-  edge_groups           = [1]
-  stack_file_content    = <<-EOT
+  name               = "nginx-edge-string"
+  deployment_type    = 0 # 0 = Compose, 1 = Kubernetes
+  edge_groups        = [1]
+  stack_file_content = <<-EOT
     version: "3"
     services:
       web:
@@ -43,10 +43,10 @@ resource "portainer_edge_stack" "example_string" {
 
 ```hcl
 resource "portainer_edge_stack" "example_file" {
-  name               = "nginx-edge-file"
-  deployment_type    = 0
-  edge_groups        = [1]
-  stack_file_path    = "./templates/nginx.yml"
+  name            = "nginx-edge-file"
+  deployment_type = 0
+  edge_groups     = [1]
+  stack_file_path = "./templates/nginx.yml"
   environment = {
     FOO  = "BAR"
     FOO2 = "test"
@@ -58,18 +58,38 @@ resource "portainer_edge_stack" "example_file" {
 
 ```hcl
 resource "portainer_edge_stack" "example_git" {
-  name                     = "nginx-edge-git"
-  deployment_type          = 0
-  edge_groups              = [1]
-  repository_url           = "https://github.com/example/repo"
-  repository_username      = "gituser"
-  repository_password      = "supersecret"
+  name                      = "nginx-edge-git"
+  deployment_type           = 0
+  edge_groups               = [1]
+  repository_url            = "https://github.com/example/repo"
+  repository_username       = "gituser"
+  repository_password       = "supersecret"
   repository_reference_name = "refs/heads/main"
-  file_path_in_repository  = "docker-compose.yml"
+  file_path_in_repository   = "docker-compose.yml"
   environment = {
     FOO  = "BAR"
     FOO2 = "test"
   }
+}
+```
+
+### From a Helm chart in a Git repository (Business Edition 2.45+)
+
+```hcl
+resource "portainer_edge_stack" "chart_from_git" {
+  name                         = "edge-chart-from-git"
+  deployment_type              = 1
+  edge_groups                  = [portainer_edge_group.example.id]
+  repository_url               = "https://github.com/example/charts"
+  repository_reference_name    = "refs/heads/main"
+  file_path_in_repository      = "charts/app/Chart.yaml"
+  helm_chart_path              = "charts/app"
+  additional_helm_values_files = ["charts/app/values-edge.yaml"]
+  helm_namespace               = "edge-apps"
+  helm_atomic                  = true
+  helm_timeout                 = "5m0s"
+  retry_deploy                 = true
+  retry_period                 = 300
 }
 ```
 
@@ -131,22 +151,29 @@ terraform apply
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
+- `additional_helm_values_files` (List of String) Paths of Helm values files in the repository, applied in order (HelmConfig.ValuesFiles). Requires `helm_chart_path`. Changed in place.
 - `always_clone` (Boolean) Whether the agent must always clone the git repository for relative path. Only valid when relative_path is set.
 - `dryrun` (Boolean) If true, perform a dry-run of the Edge stack deployment without applying changes.
 - `environment` (Map of String) Environment variables for the Edge Stack
 - `file_path_in_repository` (String) Path to the Compose or manifest file within the Git repository. Changing this value forces resource recreation.
 - `force_update` (Boolean) Whether to prune unused services/networks during stack update (default: true)
 - `git_repository_authentication` (Boolean) Whether authentication is required to clone the Git repository.
+- `helm_atomic` (Boolean) Whether a failed deployment of the Helm chart at `helm_chart_path` is rolled back automatically (HelmConfig.Atomic), the equivalent of `helm --atomic`. Requires `helm_chart_path`. Leaving it out sends nothing (Portainer does not roll back). Changed in place.
+- `helm_chart_path` (String) Git stacks with deployment_type = 1 only, Business Edition 2.45 or later: path to a Helm chart folder (with Chart.yaml) in the repository, which turns the stack into a Helm chart deployment (HelmConfig.ChartPath). Conflicts with `helm_config`, which deploys a chart from a Helm repository. Changed in place to another folder; setting or removing it forces resource recreation.
 - `helm_config` (Block List) Deploy the stack from a Helm chart repository instead of a compose file or a git repository. Business Edition only. (see [below for nested schema](#nestedblock--helm_config))
+- `helm_namespace` (String) Kubernetes namespace to deploy the Helm chart at `helm_chart_path` into (HelmConfig.Namespace), the equivalent of `helm --namespace`. Requires `helm_chart_path`. Leaving it out sends nothing. Changed in place.
+- `helm_timeout` (String) Deadline for the Helm operations of the chart at `helm_chart_path` (HelmConfig.Timeout), the equivalent of `helm --timeout` (for example `5m0s`). Requires `helm_chart_path`. Leaving it out sends nothing. Changed in place.
 - `kubernetes_force_apply` (Boolean) Kubernetes deployments (deployment_type = 1) only, Portainer 3.0 or later: whether a deployment deletes and recreates a Kubernetes resource whose immutable fields changed instead of failing on it. Recreating destroys the resource and everything tied to its identity. Portainer leaves it off when this is left out; leaving it out keeps the choice Portainer has recorded and sends nothing. Not sent for a helm_config stack.
 - `kubernetes_prune` (Boolean) Kubernetes deployments (deployment_type = 1) only, Portainer 3.0 or later: whether a deployment deletes the Kubernetes resources an earlier deployment applied that the manifest no longer declares. Portainer prunes when this is left out; leaving it out keeps the choice Portainer has recorded and sends nothing, so older Portainer versions are unaffected. Not sent for a helm_config stack.
 - `per_device_configs_group_match_type` (String) How per-device configurations are matched to an Edge group: `file` or `dir`. Requires `per_device_configs_path`. Changing this value forces resource recreation.
 - `per_device_configs_match_type` (String) How per-device configurations are matched to a device: `file` or `dir`. Requires `per_device_configs_path`. Changing this value forces resource recreation.
 - `per_device_configs_path` (String) Git stacks with `relative_path` only, Business Edition only: path within the repository holding per-device configurations. Setting it turns per-device configurations on (SupportPerDeviceConfigs). Changing this value forces resource recreation.
 - `pre_pull_image` (Boolean) Whether Portainer should pre-pull images on Edge agents before deploying the stack.
+- `prune` (Boolean) Docker Compose deployments (deployment_type = 0) only, Business Edition 2.45 or later: whether a deployment removes the services the Compose file no longer declares (`compose up --remove-orphans`, DeployerOptions.Prune). Leaving it out sends nothing. Changed in place.
 - `pull_image` (Boolean) Whether to force pull the latest images when the stack is updated (default: false). Sent on updates (RepullImageAndRedeploy) and, with GitOps, as AutoUpdate.ForcePullImage; Portainer's create endpoints have no field for it, so a create without GitOps does not send it (use `pre_pull_image`).
 - `registries` (List of Number) List of Portainer registry IDs used to pull images for this Edge stack.
 - `relative_path` (String) Enable relative path volumes – also used as value for 'filesystemPath'.
+- `remove_volumes` (Boolean) Docker Compose deployments (deployment_type = 0) only, Business Edition 2.45 or later: whether removing the stack also removes its volumes (`compose down --volumes`, DeployerOptions.RemoveVolumes). Leaving it out sends nothing. Changed in place.
 - `repository_git_credential_id` (Number) ID of the Git credentials to use for authentication.
 - `repository_password` (String, Sensitive) Password or personal access token used to authenticate against the Git repository. Stored in state as sensitive value; use `repository_password_wo` to keep it out. Changing this value forces resource recreation.
 - `repository_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only Git password or personal access token (supports ephemeral values; never stored in Terraform state). Conflicts with `repository_password`. Requires Terraform 1.11 or later.
@@ -155,12 +182,14 @@ terraform apply
 - `repository_url` (String) Git repository URL containing the Edge stack definition. Changing this value forces resource recreation.
 - `repository_username` (String) Username used to authenticate against the Git repository. Changing this value forces resource recreation.
 - `retry_deploy` (Boolean) Whether the Edge agent should retry deployment on failure.
+- `retry_period` (Number) Business Edition 2.45 or later: how long, in seconds, the Edge agent keeps retrying a failed deployment (RetryPeriod); used with `retry_deploy`. Leaving it out sends nothing. Changed in place.
 - `source_id` (Number) ID of a Portainer Source (Git source) providing the repository URL and credentials. Portainer 2.43 and later. When set, `repository_url` and the repository credentials can be left out; `repository_reference_name` and `file_path_in_repository` still apply. Changing this value forces resource recreation.
 - `stack_file_content` (String) Inline content of the Docker Compose or Kubernetes manifest used to deploy the Edge stack.
 - `stack_file_path` (String) Local filesystem path to a Compose or manifest file used as the Edge stack definition. Changing this value forces resource recreation.
 - `stack_webhook` (Boolean) Enable autoUpdate webhook (GitOps).
 - `stagger_config` (Block List) Staggered rollout of the Edge stack to its devices. Business Edition only; Community Edition ignores it. Only sent when the block is set, so leaving it out keeps what Portainer has recorded. (see [below for nested schema](#nestedblock--stagger_config))
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
+- `tlsskip_verify` (Boolean) Git stacks only: whether Portainer skips TLS verification when it clones the repository (TLSSkipVerify). Leaving it out sends nothing (Portainer verifies). Portainer only takes it on create, so changing it forces resource recreation.
 - `update_interval` (String) GitOps update interval (e.g. "5m") at which Portainer polls the Git repository for Edge stack changes.
 - `use_manifest_namespaces` (Boolean) For Kubernetes deployments, whether to use namespaces declared inside the manifest instead of the default Portainer namespace.
 
@@ -181,7 +210,7 @@ Required:
 Optional:
 
 - `atomic` (Boolean) Whether a failed deployment is rolled back automatically, the equivalent of `helm --atomic`.
-- `chart_version` (String) Version of the chart to deploy. Leave unset to deploy the latest published version - note that Portainer then picks the version, so a re-apply can move the stack.
+- `chart_version` (String) Version of the chart to deploy. Leave unset to deploy the latest published version. Portainer 2.45.6 and 3.2 or later record the exact version they deployed; the plan then keeps it, so the stack stays on that version until chart_version is set.
 - `namespace` (String) Kubernetes namespace to deploy the chart into.
 - `timeout` (String) Deadline for Helm operations, the equivalent of `helm --timeout` (for example `5m0s`).
 - `values_inline` (String) Helm values as an inline YAML string, the equivalent of a values file passed to `helm install`.
@@ -220,7 +249,14 @@ Optional:
 - `kubernetes_prune`: Sent as `DeployerOptions` on create and update (not for `helm_config` stacks)
 - `kubernetes_force_apply`: Kubernetes only (`deployment_type = 1`), Portainer 3.0+: delete and recreate a resource whose immutable fields changed instead of failing the deployment (destroys the resource and everything tied to its identity).
 - `pre_pull_image`: Defaults to `false`.
-- `retry_deploy`: Whether to retry deploy if first attempt fails (default: `false`)
+- `retry_deploy`: Whether to retry deploy if first attempt fails (default: `false`). Sent on create and on every update.
+- `retry_period` (Business Edition 2.45+): How long, in seconds, the Edge agent keeps retrying a failed deployment. Sent on create and update only when configured, read back while configured.
+- `prune`, `remove_volumes` (Docker Compose stacks, Business Edition 2.45+): Sent as `DeployerOptions.Prune` / `DeployerOptions.RemoveVolumes` on create and update only when configured, read back while configured; rejected for `deployment_type = 1`.
+- `tlsskip_verify`: Git stacks only. Sent on create only when configured; the git update endpoint has no such field, so a change replaces the stack (unset and `false` are the same).
+- `helm_chart_path`, `additional_helm_values_files` (Kubernetes Git stacks, Business Edition 2.45+): Deploy the Helm chart folder in the Git repository (`HelmConfig.ChartPath` / `HelmConfig.ValuesFiles`). Sent on create and on every git update; another folder or values file list is applied in place, setting or removing `helm_chart_path` replaces the stack. Conflicts with `helm_config` (a chart from a Helm repository).
+- `helm_namespace`, `helm_atomic`, `helm_timeout` (require `helm_chart_path`, Business Edition 2.45+): The Helm release options of the chart in the Git repository (`HelmConfig.Namespace` / `HelmConfig.Atomic` / `HelmConfig.Timeout`), with the meaning of `namespace`, `atomic` and `timeout` in `helm_config`. Sent only when configured, read back while configured, and changed in place: every git update carries the whole `HelmConfig` the configuration sets (chart path, values files and these options), so updating one of them does not reset the others. Leaving one out sends nothing, which the git update takes as Portainer's default (no namespace, no rollback, Helm's default timeout) rather than keeping an earlier value.
+
+A configured `retry_period`, `prune`, `remove_volumes`, `helm_chart_path`, `helm_namespace`, `helm_atomic = true` or `helm_timeout` that the server does not record (Community Edition, or Business Edition before 2.45, ignore them) fails the apply with an error naming the requirement, instead of keeping a value Portainer never applied.
 - `dryrun`: If true, validate but do not persist the Edge Stack (default: `false`)
 - `repository_reference_name`: Defaults to `refs/heads/main`.
 - `file_path_in_repository`: Defaults to `docker-compose.yml`.
@@ -236,13 +272,13 @@ Optional:
 ## Arguments by Deployment Method
 
 ### For String-based Edge Stack
-Arguments: `stack_file_content`.
+Arguments: `stack_file_content`, `pre_pull_image`, `retry_deploy`, `retry_period`, `prune`, `remove_volumes`, `kubernetes_prune`, `kubernetes_force_apply`.
 
 ### For File-based Edge Stack
-Arguments: `stack_file_path`, `pre_pull_image`, `retry_deploy`, `dryrun`.
+Arguments: `stack_file_path`, `pre_pull_image`, `retry_deploy`, `retry_period`, `prune`, `remove_volumes`, `kubernetes_prune`, `kubernetes_force_apply`, `dryrun`.
 
 ### For Repository-based Edge Stack
-Arguments: `repository_url`, `source_id`, `repository_reference_name`, `file_path_in_repository`, `git_repository_authentication`, `repository_username`, `repository_password`, `repository_password_wo`, `repository_password_wo_version`, `stack_webhook`, `update_interval`, `force_update`, `pull_image`, `relative_path`, `repository_git_credential_id`, `always_clone`, `per_device_configs_path`, `per_device_configs_match_type`, `per_device_configs_group_match_type`, `helm_config`, `stagger_config`.
+Arguments: `repository_url`, `source_id`, `repository_reference_name`, `file_path_in_repository`, `git_repository_authentication`, `repository_username`, `repository_password`, `repository_password_wo`, `repository_password_wo_version`, `stack_webhook`, `update_interval`, `force_update`, `pull_image`, `relative_path`, `repository_git_credential_id`, `always_clone`, `per_device_configs_path`, `per_device_configs_match_type`, `per_device_configs_group_match_type`, `tlsskip_verify`, `retry_period`, `prune`, `remove_volumes`, `helm_chart_path`, `additional_helm_values_files`, `helm_namespace`, `helm_atomic`, `helm_timeout`, `stagger_config`.
 
 ### `helm_config` Block
 
@@ -282,9 +318,9 @@ Rolls an update of the stack out to its devices in batches. Sent on every create
 
 ```hcl
 resource "portainer_edge_stack" "example" {
-  name            = "nginx-edge"
-  deployment_type = 0
-  edge_groups     = [1]
+  name               = "nginx-edge"
+  deployment_type    = 0
+  edge_groups        = [1]
   stack_file_content = <<-EOT
     version: "3"
     services:
@@ -320,7 +356,7 @@ Terraform 1.12 and later can also import by resource identity: the object's nume
 
 ```hcl
 import {
-  to       = portainer_edge_stack.example
+  to = portainer_edge_stack.example
   identity = {
     id = "42"
   }
@@ -333,5 +369,5 @@ import {
 
 Portainer's `PUT /edge_stacks/{id}/git` endpoint only honors a subset of the git config:
 
-- **Updated in place:** `repository_reference_name`, `always_clone` (sent as `RelativePath`), `stagger_config` (and edge group / deployment-type changes via the same endpoint). The stack ID, edge agent bindings, and webhook are preserved.
-- **Forces recreation (`ForceNew`):** `repository_url`, `file_path_in_repository`, `repository_username`, `repository_password`, `relative_path`, and `stack_file_path`. The Portainer git-update endpoint does not expose source URL or in-repo file-path mutation; changing the source means a different stack from Portainer's perspective.
+- **Updated in place:** `repository_reference_name`, `always_clone` (sent as `RelativePath`), `stagger_config`, `retry_period`, `prune`, `remove_volumes`, `kubernetes_prune`, `kubernetes_force_apply`, another `helm_chart_path` folder, `additional_helm_values_files`, `helm_namespace`, `helm_atomic` and `helm_timeout` (and edge group / deployment-type changes via the same endpoint). The stack ID, edge agent bindings, and webhook are preserved.
+- **Forces recreation (`ForceNew`):** `repository_url`, `file_path_in_repository`, `repository_username`, `repository_password`, `relative_path`, `tlsskip_verify`, setting or removing `helm_chart_path`, and `stack_file_path`. The Portainer git-update endpoint does not expose source URL or in-repo file-path mutation; changing the source means a different stack from Portainer's perspective.

@@ -13,13 +13,7 @@ Lists the agent versions running across the environments the token can see.
 
 ## Example Usage
 
-```hcl
-data "portainer_agent_versions" "fleet" {}
-
-output "fleet_on_one_version" {
-  value = length(data.portainer_agent_versions.fleet.versions) == 1
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_agent_versions/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

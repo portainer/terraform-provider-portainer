@@ -15,24 +15,11 @@ The `portainer_edge_configurations` list resource lists the Portainer Edge confi
 
 ### List everything (`main.tfquery.hcl`)
 
-```hcl
-list "portainer_edge_configurations" "all" {
-  provider = portainer
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_edge_configurations/list-resource.tfquery.hcl" }}
 
 ### Filter and include the full resource
 
-```hcl
-list "portainer_edge_configurations" "selected" {
-  provider         = portainer
-  include_resource = true
-
-  config {
-    name = "device-config"
-  }
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_edge_configurations/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
 
 ```shell
 terraform query

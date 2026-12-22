@@ -21,33 +21,11 @@ The `portainer_check` resource validates that one or more containers (in standal
 
 ### ✅ Check service status in Docker Swarm
 
-```hcl
-resource "portainer_check" "swarm_check" {
-  endpoint_id     = 1
-  stack_name      = "my-swarm-stack"
-  services_list   = "web,api"
-  revision        = "1.29"
-  desired_state   = "running"
-  max_retries     = 3
-  wait            = 10
-  wait_between_checks = 5
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_check/resource.tf" }}
 
 ### ✅ Check container status in Docker Standalone
 
-```hcl
-resource "portainer_check" "standalone_check" {
-  endpoint_id     = 1
-  stack_name      = "nginx"
-  services_list   = "web"
-  revision        = "1.29"
-  desired_state   = "running"
-  wait            = 10
-  max_retries     = 3
-  wait_between_checks = 5
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_check/resource-check-container-status-in-docker-standalone.tf" }}
 
 ---
 
@@ -83,11 +61,7 @@ When executed:
 
 ## 🧩 Example with Outputs
 
-```hcl
-output "check_result" {
-  value = portainer_check.standalone_check.output
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_check/resource-example-with-outputs.tf" }}
 
 This will show you a detailed report like:
 

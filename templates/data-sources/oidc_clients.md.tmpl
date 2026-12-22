@@ -15,19 +15,7 @@ Lists the clients of Portainer's built-in OIDC provider (`GET /oidc_clients`), o
 
 ## Example Usage
 
-```hcl
-data "portainer_oidc_clients" "grafana" {
-  name = "Grafana"
-}
-
-output "grafana_oauth_client_id" {
-  value = data.portainer_oidc_clients.grafana.clients[0].client_id
-}
-
-output "grafana_secret_ids" {
-  value = data.portainer_oidc_clients.grafana.clients[0].secrets[*].id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_oidc_clients/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

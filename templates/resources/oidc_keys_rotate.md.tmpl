@@ -17,13 +17,7 @@ Rotates the signing key of Portainer's OIDC provider. From then on tokens are si
 
 ## Example Usage
 
-```hcl
-resource "portainer_oidc_keys_rotate" "this" {
-  triggers = {
-    schedule = var.rotation_id
-  }
-}
-```
+{{ codefile "hcl" "examples/oidc_keys_rotate/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

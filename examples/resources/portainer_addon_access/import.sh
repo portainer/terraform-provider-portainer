@@ -1,0 +1,1 @@
+terraform import portainer_addon_access.portal portal-template

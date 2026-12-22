@@ -15,8 +15,8 @@ The `portainer_webhook` data source allows you to look up an existing Portainer 
 
 ```hcl
 data "portainer_webhook" "stack_webhook" {
-  resource_id = "12"        # ID of the stack or service
-  endpoint_id = 1           # ID of the environment
+  resource_id = "12" # ID of the stack or service
+  endpoint_id = 1    # ID of the environment
 }
 
 output "webhook_url" {

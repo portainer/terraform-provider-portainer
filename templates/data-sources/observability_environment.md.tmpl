@@ -13,14 +13,6 @@ Reports whether observability is enabled for an environment, which provider serv
 
 ## Example Usage
 
-```hcl
-data "portainer_observability_environment" "prod" {
-  environment_id = 3
-}
-
-output "observability_url" {
-  value = data.portainer_observability_environment.prod.enabled ? data.portainer_observability_environment.prod.url : null
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_observability_environment/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

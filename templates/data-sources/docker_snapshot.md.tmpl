@@ -13,11 +13,7 @@ Reads the latest snapshot Portainer took of a Docker environment.
 
 ## Example Usage
 
-```hcl
-data "portainer_docker_snapshot" "prod" {
-  endpoint_id = portainer_environment.prod.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_docker_snapshot/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

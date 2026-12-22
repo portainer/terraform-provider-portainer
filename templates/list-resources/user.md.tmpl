@@ -15,24 +15,11 @@ The `portainer_user` list resource lists the Portainer users for `terraform quer
 
 ### List everything (`main.tfquery.hcl`)
 
-```hcl
-list "portainer_user" "all" {
-  provider = portainer
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_user/list-resource.tfquery.hcl" }}
 
 ### Filter and include the full resource
 
-```hcl
-list "portainer_user" "selected" {
-  provider         = portainer
-  include_resource = true
-
-  config {
-    role = 1
-  }
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_user/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
 
 ```shell
 terraform query

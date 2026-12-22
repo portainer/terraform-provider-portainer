@@ -302,6 +302,7 @@ func (r *kubernetesScopedKubeconfigResource) Create(ctx context.Context, req res
 	plan.CreatedAt = types.Int64Value(0)
 	// Saved first, so the credential is not lost when the read fails.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	kubernetesScopedKubeconfigIdentity.setID(ctx, plan.ID.ValueString(), resp.Identity, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -366,9 +367,16 @@ func (r *kubernetesScopedKubeconfigResource) read(ctx context.Context, m *kubern
 }
 
 func (r *kubernetesScopedKubeconfigResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	r.readPrivate(ctx, req, resp, req.Private, resp.Private)
+}
+
+// readPrivate is Read with the private state passed in, so a list result,
+// which has none, reads as after an import (k8sListReader).
+func (r *kubernetesScopedKubeconfigResource) readPrivate(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse, priorPrivate k8sfwPrivateReader, private k8sfwPrivateWriter) {
+	kubernetesScopedKubeconfigIdentity.setFromState(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var state kubernetesScopedKubeconfigModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	fromSDK := k8sfwFromSDK(ctx, req.Private, &resp.Diagnostics)
+	fromSDK := k8sfwFromSDK(ctx, priorPrivate, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -385,8 +393,8 @@ func (r *kubernetesScopedKubeconfigResource) Read(ctx context.Context, req resou
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-	k8sfwMark(ctx, resp.Private, &resp.Diagnostics)
-	scopedKubeconfigAgeImportMark(ctx, req.Private, resp.Private, importRead, &resp.Diagnostics)
+	k8sfwMark(ctx, private, &resp.Diagnostics)
+	scopedKubeconfigAgeImportMark(ctx, priorPrivate, private, importRead, &resp.Diagnostics)
 }
 
 // The import mark (k8sImportedKey) lets the first plan after an import treat
@@ -455,7 +463,10 @@ func (r *kubernetesScopedKubeconfigResource) Delete(ctx context.Context, req res
 // arguments Read does not refresh from the issued kubeconfig, so the plan
 // after an import matches a configuration written to match it. The credential
 // itself cannot be recovered.
+// The identity { environment_id, scoped_kubeconfig_id } is joined into that
+// ID.
 func (r *kubernetesScopedKubeconfigResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	req.ID = kubernetesScopedKubeconfigIdentity.importID(ctx, req, &resp.Diagnostics)
 	envID, kcID, err := parseScopedKubeconfigID(req.ID)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid import ID", err.Error())

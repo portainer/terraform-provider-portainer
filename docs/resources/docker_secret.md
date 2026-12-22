@@ -20,38 +20,38 @@ resource "portainer_docker_secret" "example_secret" {
   name        = "app-key.crt"
   data        = base64encode("THIS IS NOT A REAL CERTIFICATE\n")
 
-  labels = {                                               # optional
+  labels = { # optional
     "com.example.some-label" = "some-value"
   }
 
-  driver = {                                               # optional
+  driver = { # optional
     name    = "secret-driver"
     option1 = "value1"
     option2 = "value2"
   }
 
-  templating = {                                           # optional
-    name     = "some-driver"
-    OptionA  = "value for driver-specific option A"
+  templating = { # optional
+    name    = "some-driver"
+    OptionA = "value for driver-specific option A"
   }
 }
 ```
 ### Ephemeral / Write-only Secret
 ```hcl
 resource "portainer_docker_secret" "example_secret_wo" {
-  endpoint_id      = 1
-  name             = "api-token"
-  data_wo          = base64encode("SOME API TOKEN")
-  data_wo_version  = 1                                     # increment this to force secret rotation
+  endpoint_id     = 1
+  name            = "api-token"
+  data_wo         = base64encode("SOME API TOKEN")
+  data_wo_version = 1 # increment this to force secret rotation
 
-  labels = {                                               # optional
+  labels = { # optional
     "env"     = "prod"
     "purpose" = "api-auth"
   }
 
-  templating = {                                           # optional
-    name     = "custom-driver"
-    OptionA  = "dynamic-secret"
+  templating = { # optional
+    name    = "custom-driver"
+    OptionA = "dynamic-secret"
   }
 }
 ```
@@ -111,7 +111,7 @@ Terraform 1.12 and later can also import by resource identity: the environment I
 
 ```hcl
 import {
-  to       = portainer_docker_secret.example
+  to = portainer_docker_secret.example
   identity = {
     endpoint_id = 1
     id          = "abc123"

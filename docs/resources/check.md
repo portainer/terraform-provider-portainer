@@ -23,13 +23,13 @@ The `portainer_check` resource validates that one or more containers (in standal
 
 ```hcl
 resource "portainer_check" "swarm_check" {
-  endpoint_id     = 1
-  stack_name      = "my-swarm-stack"
-  services_list   = "web,api"
-  revision        = "1.29"
-  desired_state   = "running"
-  max_retries     = 3
-  wait            = 10
+  endpoint_id         = 1
+  stack_name          = "my-swarm-stack"
+  services_list       = "web,api"
+  revision            = "1.29"
+  desired_state       = "running"
+  max_retries         = 3
+  wait                = 10
   wait_between_checks = 5
 }
 ```
@@ -38,13 +38,13 @@ resource "portainer_check" "swarm_check" {
 
 ```hcl
 resource "portainer_check" "standalone_check" {
-  endpoint_id     = 1
-  stack_name      = "nginx"
-  services_list   = "web"
-  revision        = "1.29"
-  desired_state   = "running"
-  wait            = 10
-  max_retries     = 3
+  endpoint_id         = 1
+  stack_name          = "nginx"
+  services_list       = "web"
+  revision            = "1.29"
+  desired_state       = "running"
+  wait                = 10
+  max_retries         = 3
   wait_between_checks = 5
 }
 ```

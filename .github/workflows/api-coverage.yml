@@ -2,8 +2,10 @@ name: Portainer API coverage
 
 # Checks that every path of the Portainer API is either called by the provider
 # or listed with a reason in internal/tools/apicoveragelint/ignore.txt, and
-# that every request field of a called operation is either sent by the
-# provider or listed with a reason in ignore-fields.txt next to it.
+# that every request field of a called operation (nested ones down to three
+# levels) is either sent by the request the provider sends to that operation
+# or listed with a reason in ignore-fields.txt next to it. The response fields
+# the provider never reads back are reported too, for information only.
 #
 # Pull requests check against the pinned versions below, so a Portainer
 # release never fails an unrelated pull request. The weekly run checks the
@@ -27,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # <edition>/<version> pairs from https://api-docs.portainer.io
-      PINNED_SPECS: "ee/3.1.0 ee/3.0.1 ee/2.45.4 ce/2.45.4"
+      PINNED_SPECS: "ee/3.2.1 ee/3.1.0 ee/3.0.1 ee/2.45.6 ce/2.45.6"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,11 +79,22 @@ jobs:
           go run ./internal/tools/apicoveragelint -reverse "${args[@]}" . | tee -a api-coverage.out
           reverse=${PIPESTATUS[0]}
           if [ "$status" -eq 0 ]; then status=$reverse; fi
+          # Informational: response fields of the GET operations the provider
+          # calls that it never reads. Never fails the job.
+          go run ./internal/tools/apicoveragelint -responses "${args[@]}" . > api-coverage-responses.out || true
+          tail -n 1 api-coverage-responses.out
           {
             echo "## Portainer API coverage"
             echo ""
             echo '```'
             cat api-coverage.out
             echo '```'
+            echo ""
+            echo "<details><summary>Response fields not read by the provider (informational)</summary>"
+            echo ""
+            echo '```'
+            cat api-coverage-responses.out
+            echo '```'
+            echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"

@@ -17,20 +17,7 @@ The `portainer_backup_local_run` action runs a local backup once, outside the sc
 
 ### Run it from a lifecycle `action_trigger`
 
-```hcl
-action "portainer_backup_local_run" "now" {}
-
-resource "terraform_data" "release" {
-  input = var.release
-
-  lifecycle {
-    action_trigger {
-      events  = [before_update]
-      actions = [action.portainer_backup_local_run.now]
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_backup_local_run/action.tf" }}
 
 ### Run it on demand
 

@@ -9,7 +9,7 @@ description: |-
 
 The `portainer_kubernetes_manifest_dry_run` data source validates Kubernetes manifests against a live cluster through Portainer's generic dry-run API, without creating or changing anything. It is the Terraform equivalent of `kubectl apply --dry-run=server`, and catches schema errors, admission-webhook rejections and missing prerequisites while the plan is still being made.
 
-Requires Portainer **2.45.0** or newer.
+Requires Portainer **2.45.0** or newer (Community or Business Edition); older servers, such as the 2.39 LTS line, fail with an error naming the requirement.
 
 ## Example Usage
 

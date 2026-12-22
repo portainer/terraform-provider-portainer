@@ -13,26 +13,11 @@ Requires Portainer **2.45.0** or newer.
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_deployments" "all" {
-  environment_id = 1
-}
-
-output "deployment_names" {
-  value = [for d in data.portainer_kubernetes_deployments.all.deployments : "${d.namespace}/${d.name}"]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_deployments/data-source.tf" }}
 
 ### Detect rollouts that have not finished
 
-```hcl
-output "rollouts_in_progress" {
-  value = [
-    for d in data.portainer_kubernetes_deployments.all.deployments : "${d.namespace}/${d.name}"
-    if d.observed_generation < d.generation || d.ready_replicas < d.replicas
-  ]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_deployments/data-source-detect-rollouts-that-have-not-finished.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

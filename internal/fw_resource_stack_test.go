@@ -91,6 +91,9 @@ type fakeStacks struct {
 	// afterMutation, when set, adjusts a stack after a create or update
 	// (e.g. to make it deploy asynchronously).
 	afterMutation func(*fakeStack)
+	// ignoresGitURL makes POST /stacks/{id}/git ignore RepositoryURL, as a
+	// server that cannot move a stack to another repository does.
+	ignoresGitURL bool
 }
 
 func newFakeStacks(f *dkFake) *fakeStacks {
@@ -169,7 +172,7 @@ func (fs *fakeStacks) register(f *dkFake) {
 					s.AutoUpdate = map[string]interface{}{"Interval": au["interval"], "Webhook": au["webhook"], "ForcePullImage": au["forcePullImage"]}
 				}
 				if chart, ok := p["helmChartPath"].(string); ok && chart != "" {
-					s.Helm = map[string]interface{}{"chartPath": chart, "atomic": p["atomic"] == true}
+					s.Helm = map[string]interface{}{"chartPath": chart, "atomic": p["atomic"] == true, "valuesFiles": p["helmValuesFiles"]}
 				}
 			}
 			if stackType == 3 {
@@ -240,7 +243,13 @@ func (fs *fakeStacks) register(f *dkFake) {
 			if v, ok := p["atomic"]; ok && s.Helm != nil {
 				s.Helm["atomic"] = v
 			}
-			dkWriteJSON(w, http.StatusOK, map[string]interface{}{"Id": s.ID, "GitConfig": s.Git})
+			if v, ok := p["repositoryURL"].(string); ok && !fs.ignoresGitURL {
+				s.Git["URL"] = v
+			}
+			if chart, ok := p["helmChartPath"].(string); ok && s.Helm != nil {
+				s.Helm["chartPath"], s.Helm["valuesFiles"] = chart, p["helmValuesFiles"]
+			}
+			dkWriteJSON(w, http.StatusOK, map[string]interface{}{"Id": s.ID, "GitConfig": s.Git, "helmConfig": s.Helm})
 		})
 	})
 	f.on("PUT", `/stacks/(\d+)/git/redeploy`, func(w http.ResponseWriter, _ *http.Request, body []byte, m []string) {
@@ -526,14 +535,15 @@ func TestStackResource_WebhookKeptOnUpdate(t *testing.T) {
 	f := newDkFake(t)
 	newFakeStacks(f)
 
-	config := func(ref string, webhook bool, repo ...string) string {
-		url := "https://example.com/repo.git"
-		if len(repo) > 0 {
-			url = repo[0]
+	repo := "https://example.com/repo.git"
+	config := func(ref string, webhook bool, stackName ...string) string {
+		name := "git"
+		if len(stackName) > 0 {
+			name = stackName[0]
 		}
 		return f.provider() + fmt.Sprintf(`
 resource "portainer_stack" "s" {
-  name                      = "git"
+  name                      = %q
   deployment_type           = "standalone"
   method                    = "repository"
   endpoint_id               = 1
@@ -541,7 +551,7 @@ resource "portainer_stack" "s" {
   repository_reference_name = %q
   file_path_in_repository   = "docker-compose.yml"
   stack_webhook             = %v
-}`, url, ref, webhook)
+}`, name, repo, ref, webhook)
 	}
 	var first, second string
 	sentWebhook := func() string {
@@ -618,9 +628,24 @@ resource "portainer_stack" "s" {
 				},
 			},
 			{
+				// v3.2.0 moves a Git stack to another repository in place; the
+				// webhook stays.
+				Config: strings.Replace(config("refs/heads/main", true), "https://example.com/repo.git", "https://example.com/moved.git", 1),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("portainer_stack.s", plancheck.ResourceActionUpdate), keepsWebhook},
+				},
+				Check: func(*terraform.State) error {
+					git := dkBody(t, f.last(t, "POST", "/stacks/1/git"))
+					if got := sentWebhook(); got != second || git["repositoryURL"] != "https://example.com/moved.git" {
+						return fmt.Errorf("moving the repository sent webhook %q (want %q kept) and git settings %v", got, second, git)
+					}
+					return nil
+				},
+			},
+			{
 				// A replacement plans the new stack with no prior state, so
 				// its webhook is unknown and the create's new one is taken.
-				Config: config("refs/heads/main", true, "https://example.com/other.git"),
+				Config: config("refs/heads/main", true, "git2"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("portainer_stack.s", plancheck.ResourceActionDestroyBeforeCreate),
@@ -1389,6 +1414,170 @@ resource "portainer_stack" "s" {
 					}
 					return nil
 				},
+			},
+		},
+	})
+}
+
+// TestStackResource_GitInPlaceChanges: on a Kubernetes Git stack, a new
+// repository URL, Helm chart folder, values file list and apply policies go to
+// POST /stacks/{id}/git in place; the apply policies go to the create payload
+// as Prune/ForceApply; removing helm_chart_path replaces the stack.
+func TestStackResource_GitInPlaceChanges(t *testing.T) {
+	t.Parallel()
+	f := newDkFake(t)
+	newFakeStacks(f)
+	config := func(url, extra string) string {
+		return f.provider() + fmt.Sprintf(`
+resource "portainer_stack" "h" {
+  name            = "h"
+  deployment_type = "kubernetes"
+  method          = "repository"
+  endpoint_id     = 1
+  namespace       = "default"
+  repository_url  = %q
+  %s
+}`, url, extra)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				Config: config("https://example.com/a.git", `helm_chart_path = "charts/app"
+  additional_helm_values_files = ["values-a.yaml"]
+  kubernetes_prune = false`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_stack.h", "additional_helm_values_files.0", "values-a.yaml"),
+					func(*terraform.State) error {
+						p := dkBody(t, f.last(t, "POST", "/stacks/create/kubernetes/repository"))
+						if p["prune"] != false || p["helmChartPath"] != "charts/app" || fmt.Sprint(p["helmValuesFiles"]) != "[values-a.yaml]" {
+							return fmt.Errorf("unexpected create payload %v", p)
+						}
+						if _, ok := p["forceApply"]; ok {
+							return fmt.Errorf("forceApply sent while unset: %v", p)
+						}
+						return nil
+					},
+				),
+			},
+			{
+				Config: config("https://example.com/b.git", `helm_chart_path = "charts/app2"
+  kubernetes_prune = false
+  kubernetes_force_apply = true`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("portainer_stack.h", plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_stack.h", "id", "1"),
+					resource.TestCheckResourceAttr("portainer_stack.h", "repository_url", "https://example.com/b.git"),
+					resource.TestCheckResourceAttr("portainer_stack.h", "helm_chart_path", "charts/app2"),
+					resource.TestCheckNoResourceAttr("portainer_stack.h", "additional_helm_values_files.#"),
+					func(*terraform.State) error {
+						p := dkBody(t, f.last(t, "POST", "/stacks/1/git"))
+						if p["repositoryURL"] != "https://example.com/b.git" || p["helmChartPath"] != "charts/app2" {
+							return fmt.Errorf("unexpected git settings %v", p)
+						}
+						// An empty list, not null, clears the values files.
+						if v, ok := p["helmValuesFiles"].([]interface{}); !ok || len(v) != 0 {
+							return fmt.Errorf("helmValuesFiles: expected [], got %#v", p["helmValuesFiles"])
+						}
+						if p["kubernetesPrune"] != false || p["kubernetesForceApply"] != true {
+							return fmt.Errorf("apply policies not sent: %v", p)
+						}
+						return nil
+					},
+				),
+			},
+			{
+				Config: config("https://example.com/b.git", `helm_chart_path = "charts/app2"
+  kubernetes_prune = false
+  kubernetes_force_apply = true`),
+				PlanOnly: true,
+			},
+			{
+				Config: config("https://example.com/b.git", `file_path_in_repository = "app.yaml"`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("portainer_stack.h", plancheck.ResourceActionDestroyBeforeCreate)},
+				},
+			},
+		},
+	})
+}
+
+// TestStackResource_GitSettingsLeftOut: a Docker Git stack without Helm or
+// apply policies sends none of them to POST /stacks/{id}/git, and a stack
+// whose repository URL comes from a Source is replaced, not updated, when
+// repository_url changes.
+func TestStackResource_GitSettingsLeftOut(t *testing.T) {
+	t.Parallel()
+	f := newDkFake(t)
+	newFakeStacks(f)
+	config := func(ref, extra string) string {
+		return f.provider() + fmt.Sprintf(`
+resource "portainer_stack" "g" {
+  name                      = "g"
+  deployment_type           = "standalone"
+  method                    = "repository"
+  endpoint_id               = 1
+  repository_reference_name = %q
+  %s
+}`, ref, extra)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{Config: config("refs/heads/main", `repository_url = "https://example.com/a.git"`)},
+			{
+				Config: config("refs/heads/dev", `repository_url = "https://example.com/a.git"`),
+				Check: func(*terraform.State) error {
+					p := dkBody(t, f.last(t, "POST", "/stacks/1/git"))
+					for _, key := range []string{"helmChartPath", "helmValuesFiles", "kubernetesPrune", "kubernetesForceApply", "atomic"} {
+						if _, ok := p[key]; ok {
+							return fmt.Errorf("%s sent while unset: %v", key, p)
+						}
+					}
+					if p["repositoryURL"] != "https://example.com/a.git" {
+						return fmt.Errorf("repositoryURL: got %v", p["repositoryURL"])
+					}
+					return nil
+				},
+			},
+			{
+				Config: config("refs/heads/dev", `repository_url = "https://example.com/b.git"
+  source_id = 3`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("portainer_stack.g", plancheck.ResourceActionDestroyBeforeCreate)},
+				},
+			},
+		},
+	})
+}
+
+// TestStackResource_GitURLIgnoredByServer: a server that keeps the old
+// repository on POST /stacks/{id}/git is reported instead of planning the new
+// URL forever.
+func TestStackResource_GitURLIgnoredByServer(t *testing.T) {
+	t.Parallel()
+	f := newDkFake(t)
+	fs := newFakeStacks(f)
+	fs.ignoresGitURL = true
+	config := func(url string) string {
+		return f.provider() + fmt.Sprintf(`
+resource "portainer_stack" "g" {
+  name            = "g"
+  deployment_type = "standalone"
+  method          = "repository"
+  endpoint_id     = 1
+  repository_url  = %q
+}`, url)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{Config: config("https://example.com/a.git")},
+			{
+				Config:      config("https://example.com/b.git"),
+				ExpectError: regexp.MustCompile(`cannot change repository_url in place`),
 			},
 		},
 	})

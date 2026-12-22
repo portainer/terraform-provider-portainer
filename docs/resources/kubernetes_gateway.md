@@ -112,3 +112,20 @@ Gateways can be imported with `<environment_id>:<namespace>:<name>`; every argum
 ```shell
 terraform import portainer_kubernetes_gateway.edge 4:web:edge
 ```
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `environment_id`, `namespace` and `name`, the parts of the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+```hcl
+import {
+  to = portainer_kubernetes_gateway.example
+  identity = {
+    environment_id = 4
+    namespace      = "web"
+    name           = "edge"
+  }
+}
+```
+
+`terraform query` (Terraform 1.14+) with the [`portainer_kubernetes_gateway` list resource](../list-resources/kubernetes_gateway.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

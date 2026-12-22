@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -35,10 +36,13 @@ type gitopsSourceDetail struct {
 	Interval   string `json:"interval"`
 	LastSync   int    `json:"lastSync"`
 	Error      string `json:"error"`
+	Provider   string `json:"provider,omitempty"`
 	Connection struct {
 		TLSSkipVerify  bool `json:"tlsSkipVerify"`
 		Authentication struct {
-			Username string `json:"username"`
+			Username           string `json:"username"`
+			Type               string `json:"type,omitempty"`
+			SharedCredentialID int    `json:"sharedCredentialId,omitempty"`
 		} `json:"authentication"`
 	} `json:"connection"`
 	Access struct {
@@ -75,6 +79,9 @@ type gitopsSourceResModel struct {
 	Public             types.Bool   `tfsdk:"public"`
 	UserAccesses       types.List   `tfsdk:"user_accesses"`
 	TeamAccesses       types.List   `tfsdk:"team_accesses"`
+	AuthenticationType types.String `tfsdk:"authentication_type"`
+	GitProvider        types.String `tfsdk:"git_provider"`
+	SharedCredentialID types.Int64  `tfsdk:"shared_credential_id"`
 	Type               types.String `tfsdk:"type"`
 	Status             types.String `tfsdk:"status"`
 	StatusError        types.String `tfsdk:"status_error"`
@@ -169,6 +176,21 @@ func (r *gitopsSourceResource) Schema(_ context.Context, _ resource.SchemaReques
 				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 				Description:   "IDs of teams granted access to the source. Applied through the source's access-control endpoint.",
 			},
+			"authentication_type": schema.StringAttribute{
+				Optional:    true,
+				Validators:  []validator.String{stringvalidator.OneOf(gitopsSourceAuthTypes...)},
+				Description: "How the credentials authenticate: `basic` (username and password) or `token` (access token). Left out, it is not sent and Portainer decides. Business Edition 2.45 or later.",
+			},
+			"git_provider": schema.StringAttribute{
+				Optional:    true,
+				Validators:  []validator.String{stringvalidator.OneOf(gitopsSourceProviders...)},
+				Description: "Git hosting provider of the repository, which selects how Portainer authenticates against it: " + gitopsSourceProvidersDoc + ". Left out, it is not sent and Portainer detects it. Business Edition 2.45 or later.",
+			},
+			"shared_credential_id": schema.Int64Attribute{
+				Optional:    true,
+				Validators:  []validator.Int64{int64validator.AtLeast(1)},
+				Description: "Identifier of a shared Git credential (`portainer_shared_git_credential`) to authenticate with instead of `username` and `password`. Business Edition 2.45 or later.",
+			},
 			"type": schema.StringAttribute{
 				Computed:    true,
 				Description: "Source type reported by Portainer: `git`, `helm` or `oci`. This resource always creates a `git` source.",
@@ -193,6 +215,14 @@ func (r *gitopsSourceResource) Configure(_ context.Context, req resource.Configu
 	r.client = configuredClient(req.ProviderData, &resp.Diagnostics)
 }
 
+// gitopsSourceAuthTypes and gitopsSourceProviders are the sources.AuthType
+// and sources.Provider values of the Business Edition API.
+var (
+	gitopsSourceAuthTypes    = []string{"basic", "token"}
+	gitopsSourceProviders    = []string{"custom", "github", "gitlab", "bitbucket-cloud", "bitbucket-datacenter", "azure-devops", "gitea-forgejo"}
+	gitopsSourceProvidersDoc = "`custom`, `github`, `gitlab`, `bitbucket-cloud`, `bitbucket-datacenter`, `azure-devops` or `gitea-forgejo`"
+)
+
 // gitopsAuth is the authentication object of a create/update payload, nil
 // when no credentials are configured.
 func gitopsAuth(username, password string) map[string]interface{} {
@@ -200,6 +230,49 @@ func gitopsAuth(username, password string) map[string]interface{} {
 		return nil
 	}
 	return map[string]interface{}{"username": username, "password": password}
+}
+
+// gitopsAuthWith adds the authentication type, Git provider and shared
+// credential to auth, each only when set, so a configuration without them
+// sends the request it sent before they existed.
+func gitopsAuthWith(auth map[string]interface{}, authType, provider types.String, sharedCredentialID types.Int64) map[string]interface{} {
+	extra := map[string]interface{}{}
+	if v := gitopsResString(authType); v != "" {
+		extra["type"] = v
+	}
+	if v := gitopsResString(provider); v != "" {
+		extra["provider"] = v
+	}
+	if !sharedCredentialID.IsNull() && !sharedCredentialID.IsUnknown() && sharedCredentialID.ValueInt64() != 0 {
+		extra["sharedCredentialId"] = int(sharedCredentialID.ValueInt64())
+	}
+	if len(extra) == 0 {
+		return auth
+	}
+	if auth == nil {
+		auth = map[string]interface{}{}
+	}
+	for k, v := range extra {
+		auth[k] = v
+	}
+	return auth
+}
+
+// gitopsBusinessEditionArgs names the configured authentication arguments
+// that only Business Edition knows. Community Edition ignores them without an
+// error, which would show as drift on every plan, so they are refused there.
+func gitopsBusinessEditionArgs(authType, provider types.String, sharedCredentialID types.Int64) []string {
+	var out []string
+	if gitopsResString(authType) != "" {
+		out = append(out, "authentication_type")
+	}
+	if gitopsResString(provider) != "" {
+		out = append(out, "git_provider")
+	}
+	if !sharedCredentialID.IsNull() && !sharedCredentialID.IsUnknown() && sharedCredentialID.ValueInt64() != 0 {
+		out = append(out, "shared_credential_id")
+	}
+	return out
 }
 
 func (r *gitopsSourceResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -222,7 +295,8 @@ func (r *gitopsSourceResource) Create(ctx context.Context, req resource.CreateRe
 	if v := gitopsResString(plan.Interval); v != "" {
 		payload["interval"] = v
 	}
-	if auth := gitopsAuth(gitopsResString(plan.Username), gitopsSourcePassword(ctx, req.Config, plan, &resp.Diagnostics)); auth != nil {
+	if auth := gitopsAuthWith(gitopsAuth(gitopsResString(plan.Username), gitopsSourcePassword(ctx, req.Config, plan, &resp.Diagnostics)),
+		plan.AuthenticationType, plan.GitProvider, plan.SharedCredentialID); auth != nil {
 		payload["authentication"] = auth
 	}
 	if v := int64ListToInts(ctx, plan.UserAccesses, &resp.Diagnostics); len(v) > 0 {
@@ -232,6 +306,11 @@ func (r *gitopsSourceResource) Create(ctx context.Context, req resource.CreateRe
 		payload["teamAccesses"] = v
 	}
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := environmentCheckBusinessEdition(ctx, r.client,
+		gitopsBusinessEditionArgs(plan.AuthenticationType, plan.GitProvider, plan.SharedCredentialID)); err != nil {
+		gitopsResErrorf(&resp.Diagnostics, "failed to create GitOps source: %w", err)
 		return
 	}
 
@@ -334,10 +413,27 @@ func (r *gitopsSourceResource) read(ctx context.Context, m *gitopsSourceResModel
 	// The password is never returned, so it stays as configured; the
 	// username reflects what Portainer stores. No username is null, as an
 	// unset argument is: SDKv2 recorded it as "" and treated both the same.
+	auth := source.Connection.Authentication
 	if !applied {
-		m.Username = types.StringNull()
-		if u := source.Connection.Authentication.Username; u != "" {
-			m.Username = types.StringValue(u)
+		// A source authenticating with a shared credential may report the
+		// credential's username; with no username configured that is no drift.
+		if !m.Username.IsNull() || m.SharedCredentialID.IsNull() || auth.SharedCredentialID == 0 {
+			m.Username = types.StringNull()
+			if auth.Username != "" {
+				m.Username = types.StringValue(auth.Username)
+			}
+		}
+		// The authentication type, Git provider and shared credential are
+		// read back only while configured (Community Edition and older
+		// servers do not report them), so leaving them out plans no change.
+		if !m.AuthenticationType.IsNull() && auth.Type != "" {
+			m.AuthenticationType = types.StringValue(auth.Type)
+		}
+		if !m.GitProvider.IsNull() && source.Provider != "" {
+			m.GitProvider = types.StringValue(source.Provider)
+		}
+		if !m.SharedCredentialID.IsNull() {
+			m.SharedCredentialID = types.Int64Value(int64(auth.SharedCredentialID))
 		}
 	}
 	if !keep(m.Public) {
@@ -392,7 +488,9 @@ func (r *gitopsSourceResource) Update(ctx context.Context, req resource.UpdateRe
 		!plan.Name.Equal(state.Name) || !plan.Interval.Equal(state.Interval) ||
 		!plan.TLSSkipVerify.Equal(state.TLSSkipVerify) || gitopsResString(plan.Username) != gitopsResString(state.Username) ||
 		gitopsResString(plan.Password) != gitopsResString(state.Password) ||
-		plan.PasswordWOVersion.ValueInt64() != state.PasswordWOVersion.ValueInt64()
+		plan.PasswordWOVersion.ValueInt64() != state.PasswordWOVersion.ValueInt64() ||
+		!plan.AuthenticationType.Equal(state.AuthenticationType) || !plan.GitProvider.Equal(state.GitProvider) ||
+		!plan.SharedCredentialID.Equal(state.SharedCredentialID)
 	if connectionChanged {
 		payload := map[string]interface{}{
 			"url":           plan.URL.ValueString(),
@@ -400,10 +498,16 @@ func (r *gitopsSourceResource) Update(ctx context.Context, req resource.UpdateRe
 			"interval":      gitopsResString(plan.Interval),
 			"tlsSkipVerify": plan.TLSSkipVerify.ValueBool(),
 		}
-		if auth := gitopsAuth(gitopsResString(plan.Username), gitopsSourcePassword(ctx, req.Config, plan, &resp.Diagnostics)); auth != nil {
+		if auth := gitopsAuthWith(gitopsAuth(gitopsResString(plan.Username), gitopsSourcePassword(ctx, req.Config, plan, &resp.Diagnostics)),
+			plan.AuthenticationType, plan.GitProvider, plan.SharedCredentialID); auth != nil {
 			payload["authentication"] = auth
 		}
 		if resp.Diagnostics.HasError() {
+			return
+		}
+		if err := environmentCheckBusinessEdition(ctx, r.client,
+			gitopsBusinessEditionArgs(plan.AuthenticationType, plan.GitProvider, plan.SharedCredentialID)); err != nil {
+			gitopsResErrorf(&resp.Diagnostics, "failed to update GitOps source %s: %w", id, err)
 			return
 		}
 		if err := doJSON(ctx, r.client, http.MethodPut, fmt.Sprintf("%s/gitops/sources/%s", r.client.Endpoint, id), payload, nil); err != nil {

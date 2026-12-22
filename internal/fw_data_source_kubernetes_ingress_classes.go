@@ -24,11 +24,25 @@ func newKubernetesIngressClassesDataSource() datasource.DataSource {
 			),
 			"default_ingress_class": k8sDSComputedString("Name of the cluster's default ingress class, empty when no class is marked as default."),
 		},
-	}, nil, kubernetesIngressClassesRead)
+	}, kubernetesIngressClassesRead)
 }
 
-func kubernetesIngressClassesRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
+type kubernetesIngressClassesDSModel struct {
+	ID                  types.String                    `tfsdk:"id"`
+	EnvironmentID       types.Int64                     `tfsdk:"environment_id"`
+	IngressClasses      []kubernetesIngressClassDSModel `tfsdk:"ingress_classes"`
+	DefaultIngressClass types.String                    `tfsdk:"default_ingress_class"`
+}
+
+type kubernetesIngressClassDSModel struct {
+	Name        string            `tfsdk:"name"`
+	Controller  string            `tfsdk:"controller"`
+	IsDefault   bool              `tfsdk:"is_default"`
+	Annotations map[string]string `tfsdk:"annotations"`
+}
+
+func kubernetesIngressClassesRead(ctx context.Context, client *APIClient, m *kubernetesIngressClassesDSModel) error {
+	envID := int(m.EnvironmentID.ValueInt64())
 
 	// K8sIngressClass is serialized with PascalCase json tags, unlike most of
 	// the Portainer API.
@@ -44,31 +58,22 @@ func kubernetesIngressClassesRead(ctx context.Context, client *APIClient, d *k8s
 		return fmt.Errorf("failed to list Kubernetes ingress classes: %w", err)
 	}
 
-	classes := make([]map[string]interface{}, len(result))
+	classes := make([]kubernetesIngressClassDSModel, len(result))
 	defaultClass := ""
 	for i, c := range result {
-		annotations := c.Annotations
-		if annotations == nil {
-			annotations = map[string]string{}
-		}
-		classes[i] = map[string]interface{}{
-			"name":        c.Name,
-			"controller":  c.Controller,
-			"is_default":  c.IsDefault,
-			"annotations": annotations,
+		classes[i] = kubernetesIngressClassDSModel{
+			Name:        c.Name,
+			Controller:  c.Controller,
+			IsDefault:   c.IsDefault,
+			Annotations: k8sDSStringMapOf(c.Annotations),
 		}
 		if c.IsDefault && defaultClass == "" {
 			defaultClass = c.Name
 		}
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"ingress_classes":       classes,
-		"default_ingress_class": defaultClass,
-	}); err != nil {
-		return err
-	}
-
-	d.SetID(strconv.Itoa(envID) + "/ingressclasses")
+	m.IngressClasses = classes
+	m.DefaultIngressClass = types.StringValue(defaultClass)
+	m.ID = types.StringValue(strconv.Itoa(envID) + "/ingressclasses")
 	return nil
 }

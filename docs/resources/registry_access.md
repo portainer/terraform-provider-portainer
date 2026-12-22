@@ -73,3 +73,21 @@ Access entries can be imported as `<registry_id>:<endpoint_id>:team:<team_id>` o
 ```shell
 terraform import portainer_registry_access.example 3:1:team:7
 ```
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `registry_id`, `endpoint_id`, `principal_type` (`team` or `user`) and `principal_id` in an `import` block. The ID string above keeps working.
+
+```hcl
+import {
+  to = portainer_registry_access.example
+  identity = {
+    registry_id    = 3
+    endpoint_id    = 1
+    principal_type = "team"
+    principal_id   = 7
+  }
+}
+```
+
+`terraform query` (Terraform 1.14+) with the [`portainer_registry_access` list resource](../list-resources/registry_access.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

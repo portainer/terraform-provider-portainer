@@ -1,0 +1,1 @@
+terraform import portainer_endpoint_settings.example 3

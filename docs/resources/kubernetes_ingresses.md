@@ -14,7 +14,7 @@ The `portainer_kubernetes_ingress` resource allows you to deploy one-off Kuberne
 ## 🧩 Example Usage
 
 ```hcl
-resource "portainer_kubernetes_ingress" "example" {
+resource "portainer_kubernetes_ingresses" "example" {
   environment_id = 4
   namespace      = "default"
   name           = "example-ingress"
@@ -124,3 +124,20 @@ terraform import portainer_kubernetes_ingresses.example 1:default:my-ingress
 ```
 
 Import reads every argument back except `labels`: Portainer does not store them. Drift in configured hosts, paths, TLS, class and annotations is detected; annotations added by others are ignored and kept on apply.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `environment_id`, `namespace` and `name`, the parts of the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+```hcl
+import {
+  to = portainer_kubernetes_ingresses.example
+  identity = {
+    environment_id = 1
+    namespace      = "default"
+    name           = "my-ingress"
+  }
+}
+```
+
+`terraform query` (Terraform 1.14+) with the [`portainer_kubernetes_ingresses` list resource](../list-resources/kubernetes_ingresses.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. The identity follows an in-place rename or namespace change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

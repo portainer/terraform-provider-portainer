@@ -28,77 +28,41 @@ func newKubernetesCRDDataSource() datasource.DataSource {
 				k8sDSField{"release_version", types.StringType, "Helm release version (if applicable)."},
 			),
 		},
-	}, nil, kubernetesCRDRead)
+	}, kubernetesCRDRead)
 }
 
-func kubernetesCRDRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
-	crdName, nameSet := d.GetOk("name")
+type kubernetesCRDDSModel struct {
+	ID            types.String                  `tfsdk:"id"`
+	EnvironmentID types.Int64                   `tfsdk:"environment_id"`
+	Name          types.String                  `tfsdk:"name"`
+	CRDs          []k8sCustomResourceDefinition `tfsdk:"crds"`
+}
 
-	if nameSet {
+func kubernetesCRDRead(ctx context.Context, client *APIClient, m *kubernetesCRDDSModel) error {
+	envID := int(m.EnvironmentID.ValueInt64())
+
+	if crdName := m.Name.ValueString(); crdName != "" {
 		// Get a specific CRD
-		path := fmt.Sprintf("/kubernetes/%d/customresourcedefinitions/%s", envID, crdName.(string))
-		var crd struct {
-			Name             string `json:"name"`
-			Group            string `json:"group"`
-			Scope            string `json:"scope"`
-			CreationDate     string `json:"creationDate"`
-			ReleaseName      string `json:"releaseName"`
-			ReleaseNamespace string `json:"releaseNamespace"`
-			ReleaseVersion   string `json:"releaseVersion"`
-		}
+		path := fmt.Sprintf("/kubernetes/%d/customresourcedefinitions/%s", envID, crdName)
+		var crd k8sCustomResourceDefinition
 		if err := doJSON(ctx, client, http.MethodGet, client.Endpoint+path, nil, &crd); err != nil {
-			return fmt.Errorf("failed to get CRD: %w", err)
+			return fmt.Errorf("failed to get CRD: %w", explainUnsupported(ctx, client, err, "portainer_kubernetes_crd", requiresBE))
 		}
 
-		crds := []map[string]interface{}{
-			{
-				"name":              crd.Name,
-				"group":             crd.Group,
-				"scope":             crd.Scope,
-				"creation_date":     crd.CreationDate,
-				"release_name":      crd.ReleaseName,
-				"release_namespace": crd.ReleaseNamespace,
-				"release_version":   crd.ReleaseVersion,
-			},
-		}
-		if err := d.Set("crds", crds); err != nil {
-			return err
-		}
-		d.SetID(fmt.Sprintf("%d/%s", envID, crd.Name))
+		m.CRDs = []k8sCustomResourceDefinition{crd}
+		m.ID = types.StringValue(fmt.Sprintf("%d/%s", envID, crd.Name))
 		return nil
 	}
 
 	// List all CRDs
 	path := fmt.Sprintf("/kubernetes/%d/customresourcedefinitions", envID)
-	var result []struct {
-		Name             string `json:"name"`
-		Group            string `json:"group"`
-		Scope            string `json:"scope"`
-		CreationDate     string `json:"creationDate"`
-		ReleaseName      string `json:"releaseName"`
-		ReleaseNamespace string `json:"releaseNamespace"`
-		ReleaseVersion   string `json:"releaseVersion"`
-	}
+	var result []k8sCustomResourceDefinition
 	if err := doJSON(ctx, client, http.MethodGet, client.Endpoint+path, nil, &result); err != nil {
-		return fmt.Errorf("failed to list CRDs: %w", err)
+		// Business Edition only: Community Edition has no CRD route (404).
+		return fmt.Errorf("failed to list CRDs: %w", explainUnsupported(ctx, client, err, "portainer_kubernetes_crd", requiresBE))
 	}
 
-	crds := make([]map[string]interface{}, len(result))
-	for i, crd := range result {
-		crds[i] = map[string]interface{}{
-			"name":              crd.Name,
-			"group":             crd.Group,
-			"scope":             crd.Scope,
-			"creation_date":     crd.CreationDate,
-			"release_name":      crd.ReleaseName,
-			"release_namespace": crd.ReleaseNamespace,
-			"release_version":   crd.ReleaseVersion,
-		}
-	}
-	if err := d.Set("crds", crds); err != nil {
-		return err
-	}
-	d.SetID(strconv.FormatInt(time.Now().Unix(), 10) + "/" + strconv.Itoa(envID))
+	m.CRDs = k8sDSList(result)
+	m.ID = types.StringValue(strconv.FormatInt(time.Now().Unix(), 10) + "/" + strconv.Itoa(envID))
 	return nil
 }

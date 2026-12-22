@@ -1,0 +1,45 @@
+---
+page_title: "{{ .Name }} {{ .Type }} - {{ .RenderedProviderName }}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{ .Name }} ({{ .Type }})
+
+The `portainer_kubernetes_namespace` list resource lists the Kubernetes namespaces of a Portainer environment for `terraform query`, so existing objects can be found and imported into the [`portainer_kubernetes_namespace`](../resources/kubernetes_namespace.md) resource. Each result carries the resource identity (`environment_id`, `name`) and, with `include_resource = true`, the full resource.
+
+> **Requirements:** Terraform 1.14 or later (`terraform query`, `*.tfquery.hcl` files). Importing the results by identity needs Terraform 1.12 or later. OpenTofu does not support list resources.
+
+## Example Usage
+
+### List everything in one environment (`main.tfquery.hcl`)
+
+{{ codefile "hcl" "examples/list-resources/portainer_kubernetes_namespace/list-resource.tfquery.hcl" }}
+
+### Filter and include the full resource
+
+{{ codefile "hcl" "examples/list-resources/portainer_kubernetes_namespace/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
+
+```shell
+terraform query
+# Write resource and import blocks for every result:
+terraform query -generate-config-out=generated.tf
+```
+
+## Arguments Reference
+
+Arguments of the `config` block. `environment_id` is required; `name` narrows the list to one namespace. The namespaces Portainer reports as system namespaces (`kube-system`, ...) are left out unless `include_system = true`. The `list` block itself takes Terraform's `provider`, `include_resource` (default `false`) and `limit` (default `100`).
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Attributes Reference
+
+Each result has the namespace name as its display name and the identity:
+
+| Identity attribute | Description |
+|--------------------|-------------|
+| `environment_id` | Numeric ID of the Portainer Kubernetes environment. |
+| `name` | Name of the namespace. |
+
+With `include_resource = true` a result also holds every attribute of the [`portainer_kubernetes_namespace`](../resources/kubernetes_namespace.md) resource, as an import by ID stores it: `annotations`, `resource_quota` and the Business Edition quotas are not read back, so set them in the configuration.

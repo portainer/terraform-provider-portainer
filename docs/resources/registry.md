@@ -20,8 +20,8 @@ resource "portainer_registry" "quay" {
   authentication         = true
   username               = "quay-user"
   password               = "quay-token"
-  quay_use_organisation  = true             # optional
-  quay_organisation_name = "myorg"          # optional, but if define/exist quay_use_organisation you must define also value fot this variable
+  quay_use_organisation  = true    # optional
+  quay_organisation_name = "myorg" # optional, but if define/exist quay_use_organisation you must define also value fot this variable
 }
 ```
 
@@ -68,6 +68,22 @@ resource "portainer_registry" "gitlab" {
   username     = "gitlab-user"
   password     = "gitlab-acces-token"
   instance_url = "https://gitlab.com"
+}
+```
+
+A GitLab registry can also be bound to one GitLab project, the way the Portainer UI adds one registry per
+selected project:
+
+```hcl
+resource "portainer_registry" "gitlab_project" {
+  name                = "GitLab acme/app"
+  url                 = "registry.gitlab.com"
+  type                = 4
+  username            = "gitlab-user"
+  password            = "gitlab-access-token"
+  instance_url        = "https://gitlab.com"
+  gitlab_project_id   = 1234
+  gitlab_project_path = "acme/app"
 }
 ```
 
@@ -128,8 +144,8 @@ resource "portainer_registry" "github" {
   authentication           = true
   username                 = "your-github-username"
   password                 = "your-github-access-token"
-  github_use_organisation  = true                       # optional
-  github_organisation_name = "myorg"                    # optional, but if define/exist github_use_organisation you must define also value fot this variable
+  github_use_organisation  = true    # optional
+  github_organisation_name = "myorg" # optional, but if define/exist github_use_organisation you must define also value fot this variable
 }
 ```
 
@@ -175,6 +191,8 @@ terraform apply
 - `base_url` (String) Optional base URL of the registry used by Portainer for web-based actions and links.
 - `github_organisation_name` (String) Name of the GitHub organisation used when github_use_organisation is true (type 8).
 - `github_use_organisation` (Boolean) Whether the GitHub (type 8) registry should be scoped to an organisation rather than a user account.
+- `gitlab_project_id` (Number) GitLab (type 4) registries: ID of the GitLab project whose container registry this is, as the Portainer UI sets it when a GitLab registry is added per project. Portainer only takes it at creation, so changing a configured value replaces the registry. When unset, the value Portainer holds is reported.
+- `gitlab_project_path` (String) GitLab (type 4) registries: path (`group/project`) of the GitLab project whose container registry this is. Portainer only takes it at creation, so changing a configured value replaces the registry. When unset, the value Portainer holds is reported.
 - `instance_url` (String) Instance URL used by GitLab (type 4) registries to identify the GitLab instance.
 - `password` (String, Sensitive) Password used to authenticate against the registry when authentication is enabled. Stored in state as a sensitive value; use `password_wo` to keep it out of state.
 - `password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only registry password (supports ephemeral values; never stored in Terraform state). Sent on create and whenever `password_wo_version` changes. Requires Terraform 1.11 or later.
@@ -196,6 +214,8 @@ terraform apply
 - `github_organisation_name`: Name of the GitHub organisation (for type = 8, GitHub registry) - must be define if `github_use_organisation = true`
 - `quay_use_organisation`: Defaults to `false`.
 - `quay_organisation_name`: Name of the Quay.io organisation (for type = 1) - must be define if `quay_use_organisation = true`
+- `gitlab_project_id`, `gitlab_project_path`: GitLab project of a GitLab (type 4) registry. Portainer only accepts them on creation, so changing a configured value replaces the registry; when they are not set, the project Portainer reports is kept in the state without planning a change.
+- TLS towards the registry (the `TLS` flag of POST /registries) is managed by `portainer_registry_configure` (`tls`).
 
 ## Import
 
@@ -211,7 +231,7 @@ Terraform 1.12 and later can also import by resource identity: the object's nume
 
 ```hcl
 import {
-  to       = portainer_registry.example
+  to = portainer_registry.example
   identity = {
     id = "7"
   }

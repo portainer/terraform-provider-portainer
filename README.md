@@ -533,7 +533,7 @@ The project uses GitHub Actions to automate validation and testing of the provid
 - Validate and lint documentation files (`README.md` and `docs/`)
 - Initialize, test and check the Portainer provider with **Terraform** and **OpenTofu**
 - Publish the new version of the Portainer Terraform provider to Terraform Registry
-- Run daily **E2E Terraform tests** against a live Portainer instance spun up via Docker Compose (`make up`) at **07:00 UTC**
+- Run the Go acceptance tests daily against a live Portainer CE (current and previous LTS) spun up via Docker Compose (`make up`) at **07:00 UTC**
 
 ### 🧪 Localy Testing
 To test the provider locally, start the Portainer Web UI using Docker Compose:
@@ -561,24 +561,11 @@ make install-k3d             # Install k3d CLI
 make k3d-up                  # Create a local k3d cluster
 make k8s-deploy-agent        # Deploy Portainer Agent into Kubernetes
 make k3d-connect-portainer   # Connect Portainer container to the k3d network
-make k3d-export-ip           # Export Kubernetes IP into terraform.tfvars
+make k3d-export-ip           # Wait for the agent in k3d
 ```
 
-Then you can apply your Kubernetes environemnt from directory `e2e-tests/environment` run by:
-
-```sh
-cd e2e-tests/environment
-terraform init
-terraform apply
-```
-
-and than Kubernetes-related Terraform templates under e2e-tests/kubernetes* (or a similar directory):
-
-```sh
-cd e2e-tests/kubernetes*
-terraform init
-terraform apply
-```
+`ACC_K8S=1 bash e2e-tests/lib/acc-env.sh` then creates the Kubernetes environment of that agent and names it for the
+Kubernetes acceptance tests (see [Unit and acceptance tests](#unit-and-acceptance-tests)).
 
 ### Testing a new version of the Portainer provider
 After making changes to the provider source code, follow these steps:
@@ -610,7 +597,7 @@ The Go tests in `internal/` run real Terraform (>= 1.14, older skips the action 
 make unit-test   # unit tests against a mock Portainer, in parallel
 ```
 
-Acceptance tests (`TestAcc*`) run against a real Portainer and skip themselves without one. CI runs them in the `Acceptance tests (Go)` job of the PR workflow (Portainer CE with Docker, Swarm and k3d) and after the Business Edition e2e tests. Locally, against the instance of `make up`:
+Acceptance tests (`TestAcc*`) run against a real Portainer and skip themselves without one. They replaced the bash suites of `e2e-tests/` (see `e2e-tests/MIGRATION.md`). CI runs them in the `Acceptance tests (Go)` job of the PR workflow (Portainer CE with Docker, Swarm and k3d), daily against CE 2.45 and the 2.39 LTS, and against Business Edition 2.45, 3.0 and 3.1. Locally, against the instance of `make up`:
 
 ```sh
 make up
@@ -619,6 +606,7 @@ export PORTAINER_API_KEY=ptr_xrP7XWqfZEOoaCJRu5c8qKaWuDtVc2Zb07Q5g22YpS8=
 # Optional: name the environments; ACC_SWARM=1 turns this host into a Swarm
 # manager and starts the service and container the Docker tests use.
 eval "$(ACC_SWARM=1 bash e2e-tests/lib/acc-env.sh)"
+export PORTAINER_ACC_ADMIN_PASSWORD=password123456789
 make testacc   # or: TF_ACC=1 go test ./internal/ -run '^TestAccTag' -v
 ```
 
@@ -627,6 +615,12 @@ make testacc   # or: TF_ACC=1 go test ./internal/ -run '^TestAccTag' -v
 | `PORTAINER_ACC_DOCKER_ENV_ID` | Docker standalone tests (stacks, networks, volumes) |
 | `PORTAINER_ACC_SWARM_ENV_ID`, `PORTAINER_ACC_SWARM_SERVICE`, `PORTAINER_ACC_CONTAINER` | Swarm, webhook, service update and resource control tests |
 | `PORTAINER_ACC_K8S_ENV_ID` | Kubernetes tests (k3d, see above) |
+| `ACC_K8S_AGENT_ADDRESS` | A second agent environment on the k3d agent (`ACC_K8S=1` in `acc-env.sh` sets it and creates the Kubernetes environment) |
+| `PORTAINER_ACC_ADMIN_PASSWORD` (`PORTAINER_ACC_ADMIN_USERNAME`, default `admin`) | Tests that sign in: `portainer_auth`, `portainer_user_admin`, `portainer_user_api_key` |
+| `ACC_FRESH_PORTAINER_URL`, `ACC_FRESH_PORTAINER_SETUP_TOKEN` | Admin bootstrap with the setup token on an uninitialised Portainer (`ACC_FRESH_PORTAINER=1` in `acc-env.sh` starts one) |
+| `ACC_SSL=1` | `portainer_ssl`, which replaces the server certificate (a CI job of its own) |
+| `PORTAINER_ACC_BE_LICENSE` | `portainer_licenses`; destroy removes the license, so CI runs it alone before licensing the instance |
+| `ACC_SKIP_DOCKER_PLUGIN=1` | Skips the plugin install test on hosts that cannot install Docker plugins |
 | `PORTAINER_ACC_BE=1` | Business Edition tests (needs a licensed Portainer EE, see `e2e-tests/lib/be-setup.sh`) |
 | `PORTAINER_ACC_EDGE_ENV_ID`, `PORTAINER_ACC_ADDON_ID`, `PORTAINER_ACC_ALERTMANAGER_URL`, ... | Tests that need fixtures CI does not have; see the skip message of each test |
 

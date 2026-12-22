@@ -15,24 +15,11 @@ The `portainer_registry` list resource lists the Portainer registries for `terra
 
 ### List everything (`main.tfquery.hcl`)
 
-```hcl
-list "portainer_registry" "all" {
-  provider = portainer
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_registry/list-resource.tfquery.hcl" }}
 
 ### Filter and include the full resource
 
-```hcl
-list "portainer_registry" "selected" {
-  provider         = portainer
-  include_resource = true
-
-  config {
-    type = 3
-  }
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_registry/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
 
 ```shell
 terraform query

@@ -1,7 +1,6 @@
 package internal
 
 import (
-	"os"
 	"sort"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -17,12 +16,6 @@ import (
 // error text as the summary, so the message users see is unchanged.
 func gitopsDSAddError(diags *diag.Diagnostics, err error) {
 	diags.AddError(err.Error(), "")
-}
-
-// gitopsDSTimestamp is the suffix the list data sources have always put in
-// their ID (the same value makeTimestamp gives).
-func gitopsDSTimestamp() int64 {
-	return int64(os.Getpid()) + int64(os.Getppid())
 }
 
 // gitopsDSBoolDefault reads an optional bool that SDKv2 defaulted to false:
@@ -48,15 +41,6 @@ func gitopsDSInt(v types.Int64) (int, bool) {
 		return 0, false
 	}
 	return int(v.ValueInt64()), true
-}
-
-// gitopsDSStringList builds a list(string); nil gives an empty list.
-func gitopsDSStringList(values []string) types.List {
-	elems := make([]attr.Value, 0, len(values))
-	for _, v := range values {
-		elems = append(elems, types.StringValue(v))
-	}
-	return types.ListValueMust(types.StringType, elems)
 }
 
 // gitopsDSSortedStrings returns a sorted copy, never nil.
@@ -180,7 +164,7 @@ func (w gitopsWorkflow) attrValues() map[string]attr.Value {
 
 // gitopsDSRepositoryPayload builds the repository half of the requests of
 // portainer_gitops_repo_file_search and portainer_gitops_helm_values.
-func gitopsDSRepositoryPayload(repository, reference types.String, tlsSkipVerify types.Bool, username, password types.String, sourceID types.Int64) map[string]interface{} {
+func gitopsDSRepositoryPayload(repository, reference types.String, tlsSkipVerify types.Bool, username, password types.String, sourceID, stackID types.Int64) map[string]interface{} {
 	payload := map[string]interface{}{
 		"repository":    repository.ValueString(),
 		"reference":     reference.ValueString(),
@@ -194,8 +178,37 @@ func gitopsDSRepositoryPayload(repository, reference types.String, tlsSkipVerify
 	if v, ok := gitopsDSString(password); ok {
 		payload["password"] = v
 	}
+	gitopsDSSourceAndStack(payload, sourceID, stackID)
+	return payload
+}
+
+// gitopsDSSourceAndStack adds the stored GitOps source (sourceId) and the
+// stack whose Git credentials to reuse (stackId) to a /gitops/repo/* payload,
+// each only when set.
+func gitopsDSSourceAndStack(payload map[string]interface{}, sourceID, stackID types.Int64) {
 	if v, ok := gitopsDSInt(sourceID); ok {
 		payload["sourceId"] = v
 	}
-	return payload
+	if v, ok := gitopsDSInt(stackID); ok {
+		payload["stackId"] = v
+	}
+}
+
+// gitopsDSSourceIDAttribute is the source_id argument of the repository
+// data sources; availability names the servers that honour it.
+func gitopsDSSourceIDAttribute(availability string) schema.Int64Attribute {
+	return schema.Int64Attribute{
+		Optional: true,
+		Description: "Identifier of a stored GitOps source (`portainer_gitops_source`) whose URL and credentials Portainer uses; " +
+			"the inline repository URL and credentials are then ignored. " + availability + ".",
+	}
+}
+
+// gitopsDSStackIDAttribute is the stack_id argument of the repository data
+// sources.
+func gitopsDSStackIDAttribute() schema.Int64Attribute {
+	return schema.Int64Attribute{
+		Optional:    true,
+		Description: "Identifier of a Git-backed stack (`portainer_stack`) whose stored Git credentials Portainer uses, so they need not be given here. Business Edition 2.45 or later.",
+	}
 }

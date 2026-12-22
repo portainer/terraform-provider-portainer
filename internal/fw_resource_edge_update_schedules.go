@@ -9,7 +9,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -47,11 +46,15 @@ var (
 	_ resource.Resource                = (*edgeUpdateSchedulesResource)(nil)
 	_ resource.ResourceWithConfigure   = (*edgeUpdateSchedulesResource)(nil)
 	_ resource.ResourceWithImportState = (*edgeUpdateSchedulesResource)(nil)
+	_ resource.ResourceWithIdentity    = (*edgeUpdateSchedulesResource)(nil)
 )
 
 func newEdgeUpdateSchedulesResource() resource.Resource { return &edgeUpdateSchedulesResource{} }
 
-type edgeUpdateSchedulesResource struct{ client *APIClient }
+type edgeUpdateSchedulesResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type edgeUpdateSchedulesModel struct {
 	ID            types.String `tfsdk:"id"`
@@ -111,6 +114,7 @@ func (r *edgeUpdateSchedulesResource) Create(ctx context.Context, req resource.C
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	payload := edgeUpdateSchedulePayloadFrom(ctx, &plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
@@ -129,6 +133,7 @@ func (r *edgeUpdateSchedulesResource) Create(ctx context.Context, req resource.C
 func (r *edgeUpdateSchedulesResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state edgeUpdateSchedulesModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -165,6 +170,7 @@ func (r *edgeUpdateSchedulesResource) Update(ctx context.Context, req resource.U
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	// Portainer updates a schedule with a POST to its URL.
 	if err := doJSON(ctx, r.client, http.MethodPost, fmt.Sprintf("%s/edge_update_schedules/%s", r.client.Endpoint, plan.ID.ValueString()), payload, nil); err != nil {
 		resp.Diagnostics.AddError("Failed to update edge update schedule", fmt.Sprintf("failed to update edge update schedule: %s", err))
@@ -185,5 +191,5 @@ func (r *edgeUpdateSchedulesResource) Delete(ctx context.Context, req resource.D
 }
 
 func (r *edgeUpdateSchedulesResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 }

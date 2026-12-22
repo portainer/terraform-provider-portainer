@@ -1,0 +1,24 @@
+---
+page_title: "{{ .Name }} {{ .Type }} - {{ .RenderedProviderName }}"
+subcategory: ""
+description: |-
+  Recreates a Docker container with the same configuration, optionally pulling its image first.
+---
+
+# {{ .Name }} ({{ .Type }})
+
+Recreates a Docker container with the same configuration, optionally pulling its image first - what the **Recreate** button in the Portainer UI does. Portainer moves the container's access control and webhook to the new container.
+
+> **See also:** the [`portainer_docker_container_recreate` action](../actions/docker_container_recreate.md) (Terraform >= 1.14) runs the same operation on demand or from a lifecycle `action_trigger`, without a resource in state.
+
+## Example Usage
+
+{{ codefile "hcl" "examples/resources/portainer_docker_container_recreate/resource.tf" }}
+
+## Lifecycle & Behavior
+
+- A recreate is a one-shot operation with no state to read back: the resource runs once when it is created and then stays put. Change a value in `triggers` to recreate the container again; every other argument also replaces the resource, which recreates the container.
+- Destroying the resource only removes it from state; the new container keeps running.
+- Refer to the container by name when the configuration recreates it more than once: its ID changes with every recreate, its name does not.
+
+{{ .SchemaMarkdown | trimspace }}

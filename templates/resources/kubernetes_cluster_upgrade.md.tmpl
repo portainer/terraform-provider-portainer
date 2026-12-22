@@ -15,15 +15,7 @@ Upgrades a provisioned Kubernetes cluster to the next stable version.
 
 ## Example Usage
 
-```hcl
-resource "portainer_kubernetes_cluster_upgrade" "example" {
-  endpoint_id = portainer_environment.prod.id
-
-  triggers = {
-    run_at = timestamp()
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_cluster_upgrade/resource.tf" }}
 
 ## Arguments Reference
 

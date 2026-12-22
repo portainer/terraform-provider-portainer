@@ -13,19 +13,7 @@ Requires Portainer **2.41.0** or newer (Community or Business Edition); older se
 
 ## Example Usage
 
-```hcl
-data "portainer_endpoints_summary" "fleet" {}
-
-output "unreachable_environments" {
-  value = data.portainer_endpoints_summary.fleet.down
-}
-
-output "environments_per_group" {
-  value = {
-    for g in data.portainer_endpoints_summary.fleet.by_group : g.group_name => g.count
-  }
-}
-```
+{{ codefile "hcl" "examples/data_endpoints_summary/resource.tf" }}
 
 ## Arguments Reference
 

@@ -13,14 +13,6 @@ The `portainer_environment` data source (referred to as "endpoint" in the Portai
 
 ### Look up an environment by name
 
-```hcl
-data "portainer_environment" "local" {
-  name = "local"
-}
-
-output "environment_id" {
-  value = data.portainer_environment.local.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_environment/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

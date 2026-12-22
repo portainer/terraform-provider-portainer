@@ -6,13 +6,10 @@ import (
 	"net/http"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var newDockerContainerGpusDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_docker_container_gpus",
-	schema:     dsDockerContainerGpusSchema,
-	read:       dsDockerContainerGpusRead,
-})
+var newDockerContainerGpusDataSource = newModelDataSource("docker_container_gpus", dsDockerContainerGpusSchema, dsDockerContainerGpusRead)
 
 func dsDockerContainerGpusSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -25,9 +22,16 @@ func dsDockerContainerGpusSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsDockerContainerGpusRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	envID := dkInt(d, "environment_id")
-	containerID := dkString(d, "container_id")
+type dsDockerContainerGpusModel struct {
+	ID            types.String `tfsdk:"id"`
+	ContainerID   types.String `tfsdk:"container_id"`
+	EnvironmentID types.Int64  `tfsdk:"environment_id"`
+	Gpus          types.String `tfsdk:"gpus"`
+}
+
+func dsDockerContainerGpusRead(ctx context.Context, client *APIClient, m *dsDockerContainerGpusModel) error {
+	envID := m.EnvironmentID.ValueInt64()
+	containerID := m.ContainerID.ValueString()
 
 	var result struct {
 		Gpus string `json:"gpus"`
@@ -37,10 +41,7 @@ func dsDockerContainerGpusRead(ctx context.Context, d *dkBag, client *APIClient)
 		return fmt.Errorf("failed to read the GPUs of container %s: %w", containerID, err)
 	}
 
-	if err := d.Set("gpus", result.Gpus); err != nil {
-		return err
-	}
-
-	d.SetID(fmt.Sprintf("%d/%s/gpus", envID, containerID))
+	m.Gpus = types.StringValue(result.Gpus)
+	m.ID = idValue(fmt.Sprintf("%d/%s/gpus", envID, containerID))
 	return nil
 }

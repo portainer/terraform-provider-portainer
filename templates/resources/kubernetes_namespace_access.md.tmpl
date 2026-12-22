@@ -21,23 +21,7 @@ This is useful when you want to manage granular RBAC controls for Kubernetes nam
 
 You can reference the namespace ID directly from a `portainer_kubernetes_namespace` resource:
 
-```hcl
-resource "portainer_kubernetes_namespace" "example" {
-  environment_id = var.environment_id
-  name           = var.namespace_name
-}
-
-resource "portainer_kubernetes_namespace_access" "example" {
-  endpoint_id   = var.environment_id
-  namespace_id  = var.namespace_name
-
-  users_to_add    = [3, 5]
-  users_to_remove = []
-
-  teams_to_add    = [7]
-  teams_to_remove = []
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_namespace_access/resource.tf" }}
 
 ---
 

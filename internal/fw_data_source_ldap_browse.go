@@ -6,9 +6,13 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -34,6 +38,66 @@ type ldapConnectionModel struct {
 	AnonymousMode types.Bool   `tfsdk:"anonymous_mode"`
 	StartTLS      types.Bool   `tfsdk:"start_tls"`
 	TLSSkipVerify types.Bool   `tfsdk:"tls_skip_verify"`
+	// Added in v3.2.0; sent only when set.
+	URLs       types.List          `tfsdk:"urls"`
+	ServerType types.Int64         `tfsdk:"server_type"`
+	TLS        types.Bool          `tfsdk:"tls"`
+	TLSCACert  types.String        `tfsdk:"tls_ca_cert"`
+	TLSCert    types.String        `tfsdk:"tls_cert"`
+	TLSKey     types.String        `tfsdk:"tls_key"`
+	Kerberos   []ldapKerberosModel `tfsdk:"kerberos"`
+}
+
+// ldapKerberosModel is the Kerberos settings (Business Edition) of the LDAP
+// data sources and of portainer_ldap_settings.
+type ldapKerberosModel struct {
+	Realm         types.String `tfsdk:"realm"`
+	Service       types.String `tfsdk:"service"`
+	Username      types.String `tfsdk:"username"`
+	Password      types.String `tfsdk:"password"`
+	Configuration types.String `tfsdk:"configuration"`
+}
+
+// ldapKerberosPayload encodes the Kerberos settings: only the values that are
+// set, the password given separately (it may come from a write-only twin).
+func ldapKerberosPayload(k ldapKerberosModel, password string) map[string]interface{} {
+	kerberos := map[string]interface{}{}
+	for key, v := range map[string]types.String{"Realm": k.Realm, "Service": k.Service, "Username": k.Username, "Configuration": k.Configuration} {
+		if s := v.ValueString(); s != "" {
+			kerberos[key] = s
+		}
+	}
+	if password != "" {
+		kerberos["Password"] = password
+	}
+	return kerberos
+}
+
+// Descriptions shared by the kerberos block of the LDAP data sources and of
+// portainer_ldap_settings.
+const (
+	ldapKerberosRealmDesc         = "Kerberos realm, for example `EXAMPLE.COM`."
+	ldapKerberosServiceDesc       = "Kerberos service name of the directory, for example `ldap`."
+	ldapKerberosUsernameDesc      = "Kerberos principal Portainer authenticates as."
+	ldapKerberosConfigurationDesc = "Kerberos client configuration, as the content of a `krb5.conf` file."
+	ldapKerberosBlockDesc         = "Kerberos (GSSAPI) authentication against the directory. Business Edition only; a Community Edition server is refused before the request is sent."
+)
+
+// ldapConnectionBlocks is the block schema of ldapConnectionModel.
+func ldapConnectionBlocks() map[string]schema.Block {
+	return map[string]schema.Block{
+		"kerberos": schema.ListNestedBlock{
+			Description: ldapKerberosBlockDesc,
+			Validators:  []validator.List{listvalidator.SizeAtMost(1)},
+			NestedObject: schema.NestedBlockObject{Attributes: map[string]schema.Attribute{
+				"realm":         schema.StringAttribute{Optional: true, Description: ldapKerberosRealmDesc},
+				"service":       schema.StringAttribute{Optional: true, Description: ldapKerberosServiceDesc},
+				"username":      schema.StringAttribute{Optional: true, Description: ldapKerberosUsernameDesc},
+				"password":      schema.StringAttribute{Optional: true, Sensitive: true, Description: "Password of the Kerberos principal. Stored in state as a sensitive value."},
+				"configuration": schema.StringAttribute{Optional: true, Description: ldapKerberosConfigurationDesc},
+			}},
+		},
+	}
 }
 
 // ldapConnectionAttributes is the schema of ldapConnectionModel. Data sources
@@ -47,6 +111,20 @@ func ldapConnectionAttributes() map[string]schema.Attribute {
 		"anonymous_mode":  schema.BoolAttribute{Optional: true, Computed: true, Description: "Whether to bind anonymously instead of using `reader_dn` and `password`."},
 		"start_tls":       schema.BoolAttribute{Optional: true, Computed: true, Description: "Whether to upgrade the connection with StartTLS."},
 		"tls_skip_verify": schema.BoolAttribute{Optional: true, Computed: true, Description: "Whether to skip verification of the LDAP server's TLS certificate."},
+		"urls": schema.ListAttribute{
+			Optional: true, ElementType: types.StringType,
+			Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
+			Description: "URLs of the LDAP servers, as `host:port`, tried in order. Business Edition only (sent as `URLs`; `url` is still sent). Sent only when set.",
+		},
+		"server_type": schema.Int64Attribute{
+			Optional:    true,
+			Validators:  []validator.Int64{int64validator.Between(0, 2)},
+			Description: "Type of the LDAP server: `0` custom, `1` OpenLDAP, `2` Active Directory. Business Edition only. Sent only when set.",
+		},
+		"tls":         schema.BoolAttribute{Optional: true, Description: "Whether to connect over TLS (LDAPS). Portainer verifies the server against the CA uploaded with `portainer_tls` (`certificate = \"ca\"`, `folder = \"ldap\"`) unless `tls_skip_verify` is set. Sent only when set."},
+		"tls_ca_cert": schema.StringAttribute{Optional: true, Description: "`TLSConfig.TLSCACert` of the request: path of the CA certificate file on the Portainer server, as `portainer_ldap_settings` stores it. Sent only when set."},
+		"tls_cert":    schema.StringAttribute{Optional: true, Description: "`TLSConfig.TLSCert` of the request: path of the client certificate file on the Portainer server. Sent only when set."},
+		"tls_key":     schema.StringAttribute{Optional: true, Sensitive: true, Description: "`TLSConfig.TLSKey` of the request: path of the client key file on the Portainer server. Sent only when set."},
 	}
 }
 
@@ -60,14 +138,25 @@ func (c *ldapConnectionModel) defaults() {
 }
 
 // settings builds the LDAPSettings object every one of these endpoints takes.
+// The arguments added in v3.2.0 are sent only when set, so a configuration
+// without them sends what it always did.
 func (c *ldapConnectionModel) settings() map[string]interface{} {
+	tlsConfig := map[string]interface{}{
+		"TLSSkipVerify": c.TLSSkipVerify.ValueBool(),
+	}
+	if !c.TLS.IsNull() && !c.TLS.IsUnknown() {
+		tlsConfig["TLS"] = c.TLS.ValueBool()
+	}
+	for key, v := range map[string]types.String{"TLSCACert": c.TLSCACert, "TLSCert": c.TLSCert, "TLSKey": c.TLSKey} {
+		if s := v.ValueString(); s != "" {
+			tlsConfig[key] = s
+		}
+	}
 	settings := map[string]interface{}{
 		"URL":           c.URL.ValueString(),
 		"AnonymousMode": c.AnonymousMode.ValueBool(),
 		"StartTLS":      c.StartTLS.ValueBool(),
-		"TLSConfig": map[string]interface{}{
-			"TLSSkipVerify": c.TLSSkipVerify.ValueBool(),
-		},
+		"TLSConfig":     tlsConfig,
 	}
 	if v := c.ReaderDN.ValueString(); v != "" {
 		settings["ReaderDN"] = v
@@ -75,7 +164,56 @@ func (c *ldapConnectionModel) settings() map[string]interface{} {
 	if v := c.Password.ValueString(); v != "" {
 		settings["Password"] = v
 	}
+	if urls := ldapStrings(c.URLs); len(urls) > 0 {
+		settings["URLs"] = urls
+	}
+	if !c.ServerType.IsNull() && !c.ServerType.IsUnknown() {
+		settings["ServerType"] = c.ServerType.ValueInt64()
+	}
+	if len(c.Kerberos) > 0 {
+		settings["Kerberos"] = ldapKerberosPayload(c.Kerberos[0], c.Kerberos[0].Password.ValueString())
+	}
 	return settings
+}
+
+// businessEditionArgs lists the arguments set that only Business Edition
+// understands; Community Edition would silently ignore them.
+func (c *ldapConnectionModel) businessEditionArgs() []string {
+	var args []string
+	if len(ldapStrings(c.URLs)) > 0 {
+		args = append(args, "urls")
+	}
+	if !c.ServerType.IsNull() {
+		args = append(args, "server_type")
+	}
+	if len(c.Kerberos) > 0 {
+		args = append(args, "kerberos")
+	}
+	return args
+}
+
+// checkEdition refuses the Business Edition arguments on a Community Edition
+// server, which would ignore them and answer for another configuration.
+func (c *ldapConnectionModel) checkEdition(ctx context.Context, client *APIClient, diags *diag.Diagnostics) bool {
+	if err := environmentCheckBusinessEdition(ctx, client, c.businessEditionArgs()); err != nil {
+		diags.AddError("Unsupported LDAP settings", err.Error())
+		return false
+	}
+	return true
+}
+
+// ldapStrings is the known string elements of a list.
+func ldapStrings(l types.List) []string {
+	if l.IsNull() || l.IsUnknown() {
+		return nil
+	}
+	var out []string
+	for _, e := range l.Elements() {
+		if s, ok := e.(types.String); ok && !s.IsNull() && !s.IsUnknown() {
+			out = append(out, s.ValueString())
+		}
+	}
+	return out
 }
 
 type ldapSearchModel struct {
@@ -195,7 +333,7 @@ func (d *ldapCheckDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 	attrs["fail_on_error"] = schema.BoolAttribute{Optional: true, Computed: true, Description: "Whether an unreachable directory makes the data source itself fail. Defaults to true, which is the point of a pre-flight check; set it to false to branch on `success` instead."}
 	attrs["success"] = schema.BoolAttribute{Computed: true, Description: "Whether Portainer could reach and bind to the directory."}
 	attrs["error"] = schema.StringAttribute{Computed: true, Description: "Reason the check failed, empty on success."}
-	resp.Schema = schema.Schema{Attributes: attrs}
+	resp.Schema = schema.Schema{Attributes: attrs, Blocks: ldapConnectionBlocks()}
 }
 
 func (d *ldapCheckDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
@@ -209,6 +347,9 @@ func (d *ldapCheckDataSource) Read(ctx context.Context, req datasource.ReadReque
 		return
 	}
 	m.defaults()
+	if !m.checkEdition(ctx, d.client, &resp.Diagnostics) {
+		return
+	}
 	if m.FailOnError.IsNull() {
 		m.FailOnError = types.BoolValue(true)
 	}
@@ -298,7 +439,7 @@ func (d *ldapBrowseDataSource) Metadata(_ context.Context, req datasource.Metada
 
 func (d *ldapBrowseDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	attrs := ldapConnectionAttributes()
-	blocks := map[string]schema.Block{}
+	blocks := ldapConnectionBlocks()
 	switch d.kind {
 	case "users":
 		blocks["search"] = ldapUserSearchBlock()
@@ -334,6 +475,9 @@ func (d *ldapBrowseDataSource) Read(ctx context.Context, req datasource.ReadRequ
 			return
 		}
 		m.defaults()
+		if !m.checkEdition(ctx, d.client, &resp.Diagnostics) {
+			return
+		}
 		settings := m.settings()
 		if searches := ldapSearchSettings(m.Search); len(searches) > 0 {
 			settings["SearchSettings"] = searches
@@ -354,6 +498,9 @@ func (d *ldapBrowseDataSource) Read(ctx context.Context, req datasource.ReadRequ
 			return
 		}
 		m.defaults()
+		if !m.checkEdition(ctx, d.client, &resp.Diagnostics) {
+			return
+		}
 		settings := m.settings()
 		if searches := ldapGroupSearchSettings(m.GroupSearch); len(searches) > 0 {
 			settings["GroupSearchSettings"] = searches
@@ -374,6 +521,9 @@ func (d *ldapBrowseDataSource) Read(ctx context.Context, req datasource.ReadRequ
 			return
 		}
 		m.defaults()
+		if !m.checkEdition(ctx, d.client, &resp.Diagnostics) {
+			return
+		}
 		settings := m.settings()
 		if searches := ldapGroupSearchSettings(m.AdminGroupSearch); len(searches) > 0 {
 			settings["AdminGroupSearchSettings"] = searches
@@ -400,6 +550,9 @@ func (d *ldapBrowseDataSource) Read(ctx context.Context, req datasource.ReadRequ
 			return
 		}
 		m.defaults()
+		if !m.checkEdition(ctx, d.client, &resp.Diagnostics) {
+			return
+		}
 		if m.FailOnError.IsNull() {
 			m.FailOnError = types.BoolValue(false)
 		}

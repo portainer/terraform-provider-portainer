@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_storage.example 1:my-storageclass

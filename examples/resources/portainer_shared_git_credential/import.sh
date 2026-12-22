@@ -1,0 +1,1 @@
+terraform import portainer_shared_git_credential.example 123

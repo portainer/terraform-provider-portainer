@@ -11,16 +11,7 @@ Lists the volumes in a cluster, or in one namespace.
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_volumes" "all" {
-  endpoint_id       = portainer_environment.prod.id
-  with_applications = true
-}
-
-output "volume_names" {
-  value = [for v in jsondecode(data.portainer_kubernetes_volumes.all.volumes) : v.persistentVolumeClaim.name]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_volumes/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

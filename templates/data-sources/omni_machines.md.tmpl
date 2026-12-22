@@ -13,15 +13,7 @@ Lists the machines Omni knows about, allocated or not.
 
 ## Example Usage
 
-```hcl
-data "portainer_omni_machines" "all" {
-  credential_id = portainer_cloud_credentials.omni.id
-}
-
-output "unallocated_machines" {
-  value = [for m in data.portainer_omni_machines.all.machines : m.machine_name if m.cluster == ""]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_omni_machines/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

@@ -37,6 +37,8 @@ type kubernetesNamespaceResource struct{ k8sfwBase }
 
 func (r *kubernetesNamespaceResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_kubernetes_namespace"
+	// The identity follows the ID, which an in-place rename replaces.
+	resp.ResourceBehavior.MutableIdentity = true
 }
 
 func (r *kubernetesNamespaceResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
@@ -456,6 +458,7 @@ func (r *kubernetesNamespaceResource) Create(ctx context.Context, req resource.C
 	data["id"] = fmt.Sprintf("%s:%s", strconv.Itoa(id), data["name"])
 	r.readApplied(ctx, data, plan, &resp.State, &resp.Diagnostics)
 	k8sfwMark(ctx, resp.Private, &resp.Diagnostics)
+	kubernetesNamespaceIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics)
 }
 
 // readApplied refreshes data after an apply and stores it.
@@ -473,8 +476,15 @@ func (r *kubernetesNamespaceResource) readApplied(ctx context.Context, data map[
 }
 
 func (r *kubernetesNamespaceResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	r.readPrivate(ctx, req, resp, req.Private, resp.Private)
+}
+
+// readPrivate is Read with the private state passed in, so a list result,
+// which has none, reads as after an import (k8sListReader).
+func (r *kubernetesNamespaceResource) readPrivate(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse, priorPrivate k8sfwPrivateReader, private k8sfwPrivateWriter) {
+	kubernetesNamespaceIdentity.setFromState(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	data, prior := k8sfwData(ctx, req.State, &resp.Diagnostics)
-	fromSDK := k8sfwFromSDK(ctx, req.Private, &resp.Diagnostics)
+	fromSDK := k8sfwFromSDK(ctx, priorPrivate, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -488,7 +498,7 @@ func (r *kubernetesNamespaceResource) Read(ctx context.Context, req resource.Rea
 		return
 	}
 	k8sfwSetState(ctx, k8sfwSchemaOf(ctx, r), &resp.State, data, prior, fromSDK, &resp.Diagnostics)
-	k8sfwMark(ctx, resp.Private, &resp.Diagnostics)
+	k8sfwMark(ctx, private, &resp.Diagnostics)
 }
 
 func (r *kubernetesNamespaceResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -515,6 +525,7 @@ func (r *kubernetesNamespaceResource) Update(ctx context.Context, req resource.U
 	data["id"] = fmt.Sprintf("%d:%s", envID, newName)
 	r.readApplied(ctx, data, plan, &resp.State, &resp.Diagnostics)
 	k8sfwMark(ctx, resp.Private, &resp.Diagnostics)
+	kubernetesNamespaceIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics)
 }
 
 func (r *kubernetesNamespaceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -541,8 +552,10 @@ func (r *kubernetesNamespaceResource) Delete(ctx context.Context, req resource.D
 	}
 }
 
-// ImportState takes "<environment_id>:<name>".
+// ImportState takes "<environment_id>:<name>", or the identity
+// { environment_id, name }.
 func (r *kubernetesNamespaceResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	req.ID = kubernetesNamespaceIdentity.importID(ctx, req, &resp.Diagnostics)
 	k8sfwImportDefaults(ctx, k8sfwSchemaOf(ctx, r), &resp.State, &resp.Diagnostics)
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }

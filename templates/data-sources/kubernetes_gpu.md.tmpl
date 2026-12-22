@@ -13,18 +13,7 @@ Reports the GPUs a Kubernetes cluster has, what is using them, and what cannot b
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_gpu" "prod" {
-  endpoint_id = portainer_environment.prod.id
-}
-
-output "gpu_workloads_stuck" {
-  value = [
-    for w in data.portainer_kubernetes_gpu.prod.workloads : w.pod_name
-    if w.scheduling_issue != ""
-  ]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_gpu/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

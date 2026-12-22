@@ -325,3 +325,18 @@ terraform import portainer_kubernetes_pod_security_rule.baseline 5
 ```
 
 The import ID is the environment identifier.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: `endpoint_id`, the import ID, in an `import` block. The ID string above keeps working and gives the same state.
+
+```hcl
+import {
+  to = portainer_kubernetes_pod_security_rule.example
+  identity = {
+    endpoint_id = 5
+  }
+}
+```
+
+There is no list resource: every environment has exactly one of these settings. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

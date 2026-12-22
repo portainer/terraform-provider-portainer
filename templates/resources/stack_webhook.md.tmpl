@@ -13,11 +13,7 @@ This is useful for GitOps workflows or external automation systems.
 > Currently working only for Portainer BE edition
 
 ## Example Usage
-```hcl
-resource "portainer_stack_webhook" "trigger_my_stack" {
-  webhook_id = "65001023-9dd7-415f-9cff-358ba0a78463"  # Webhook token of the stack
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_stack_webhook/resource.tf" }}
 ## Lifecycle & Behavior
 This is an action: creating the resource triggers the stack webhook once. There is no state in Portainer to read back, so nothing is refreshed; change an argument (it forces a new resource) or use `terraform apply -replace` to run it again.
 

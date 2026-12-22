@@ -13,22 +13,7 @@ Manages the configuration entries an addon reads at runtime, for example a base 
 
 ## Example Usage
 
-```hcl
-resource "portainer_addon_config" "portal" {
-  addon_id = portainer_addon.portal.addon_id
-
-  entry {
-    key   = "BASE_DOMAIN"
-    value = "apps.example.com"
-  }
-
-  entry {
-    key       = "API_TOKEN"
-    value     = var.portal_api_token
-    sensitive = true
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_addon_config/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -47,8 +32,14 @@ Portainer does not return the value of an entry marked `sensitive`. The provider
 
 ## Import
 
-```bash
-terraform import portainer_addon_config.portal portal-template
-```
+{{ codefile "bash" "examples/resources/portainer_addon_config/import.sh" }}
 
 The import ID is the addon's catalog identifier. Sensitive values are not returned by Portainer, so they have to be supplied in the configuration after an import.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the add-on's catalog identifier as `id` in an `import` block. The ID string above keeps working.
+
+{{ codefile "hcl" "examples/resources/portainer_addon_config/import-by-identity.tf" }}
+
+There is no list resource: every add-on has exactly one configuration, under the add-on's ID; the [`portainer_addon` list resource](../list-resources/addon.md) lists the installed add-ons. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

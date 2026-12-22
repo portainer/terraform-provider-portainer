@@ -285,8 +285,8 @@ func (d *omniMachineDataSource) Read(ctx context.Context, req datasource.ReadReq
 	m.Architecture = types.StringValue(machine.Spec.Hardware.Arch)
 	m.Hostname = types.StringValue(machine.Spec.Network.Hostname)
 	m.DomainName = types.StringValue(machine.Spec.Network.DomainName)
-	m.Addresses = omniStringList(machine.Spec.Network.Addresses)
-	m.DefaultGateways = omniStringList(machine.Spec.Network.DefaultGateways)
+	m.Addresses = stringListValue(machine.Spec.Network.Addresses)
+	m.DefaultGateways = stringListValue(machine.Spec.Network.DefaultGateways)
 	m.Platform = types.StringValue(machine.Spec.PlatformMetadata.Platform)
 	m.InstanceID = types.StringValue(machine.Spec.PlatformMetadata.InstanceID)
 	m.InstanceType = types.StringValue(machine.Spec.PlatformMetadata.InstanceType)
@@ -452,11 +452,11 @@ func (d *omniTalosVersionsDataSource) Read(ctx context.Context, req datasource.R
 	for _, version := range talosVersions {
 		compatibility = append(compatibility, types.ObjectValueMust(omniCompatibilityType.AttrTypes, map[string]attr.Value{
 			"talos_version":       types.StringValue(version),
-			"kubernetes_versions": omniStringList(versions[version]),
+			"kubernetes_versions": stringListValue(versions[version]),
 		}))
 	}
 
-	m.TalosVersions = omniStringList(talosVersions)
+	m.TalosVersions = stringListValue(talosVersions)
 	m.Compatibility = types.ListValueMust(omniCompatibilityType, compatibility)
 	m.ID = types.StringValue(fmt.Sprintf("portainer-omni-talos-versions-%d", credentialID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
@@ -552,7 +552,7 @@ func (d *omniUpgradeStatusDataSource) Read(ctx context.Context, req datasource.R
 	m.Error = types.StringValue(status.Error)
 	m.CurrentVersion = types.StringValue(status.CurrentUpgradeVersion)
 	m.LastVersion = types.StringValue(status.LastUpgradeVersion)
-	m.AvailableVersions = omniStringList(status.UpgradeVersions)
+	m.AvailableVersions = stringListValue(status.UpgradeVersions)
 	m.ID = types.StringValue(fmt.Sprintf("portainer-omni-upgrade-status-%d-%s-%s", credentialID, cluster, component))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }

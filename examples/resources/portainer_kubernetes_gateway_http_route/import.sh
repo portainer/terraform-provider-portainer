@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_gateway_http_route.app 4:web:app

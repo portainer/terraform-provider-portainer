@@ -15,13 +15,7 @@ Reads Portainer's launcher (`GET /oidc_launcher`): the enabled OIDC clients with
 
 ## Example Usage
 
-```hcl
-data "portainer_oidc_launcher" "this" {}
-
-output "launcher_links" {
-  value = { for e in data.portainer_oidc_launcher.this.entries : e.name => e.homepage_url }
-}
-```
+{{ codefile "hcl" "examples/data_oidc_launcher/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

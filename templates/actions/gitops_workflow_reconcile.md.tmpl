@@ -17,24 +17,7 @@ The `portainer_gitops_workflow_reconcile` action asks a GitOps workflow to read 
 
 ### Run it from a lifecycle `action_trigger`
 
-```hcl
-action "portainer_gitops_workflow_reconcile" "now" {
-  config {
-    workflow_id = portainer_gitops_workflow.apps.id
-  }
-}
-
-resource "terraform_data" "release" {
-  input = var.release
-
-  lifecycle {
-    action_trigger {
-      events  = [after_update]
-      actions = [action.portainer_gitops_workflow_reconcile.now]
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_gitops_workflow_reconcile/action.tf" }}
 
 ### Run it on demand
 

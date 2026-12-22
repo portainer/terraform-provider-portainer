@@ -153,6 +153,20 @@ data "portainer_kubernetes_manifest_dry_run" "d" {
 }`, `1 of 1 Kubernetes manifest document\(s\) failed validation:\s+document 0 \(Deployment/web\): spec.replicas: Invalid value`)
 }
 
+// TestKubernetesManifestDryRunDataSource_OlderServer: Portainer 2.39 has no
+// dry run endpoint, and the error says which version it needs.
+func TestKubernetesManifestDryRunDataSource_OlderServer(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	mock.On("POST", "/kubernetes/1/manifests/dry_run", RespondString(http.StatusNotFound, "text/plain", "404 page not found"))
+	mock.On("GET", "/system/version", RespondJSON(http.StatusOK, map[string]interface{}{"ServerVersion": "2.39.9", "ServerEdition": "CE"}))
+	k8sDSRunError(t, mock, `
+data "portainer_kubernetes_manifest_dry_run" "d" {
+  environment_id = 1
+  manifests      = ["kind: Deployment"]
+}`, `portainer_kubernetes_manifest_dry_run requires Portainer 2.45 or later; this server is\s+Portainer CE 2.39.9`)
+}
+
 // TestKubernetesManifestDryRunDataSource_RequiresAManifest keeps MinItems.
 func TestKubernetesManifestDryRunDataSource_RequiresAManifest(t *testing.T) {
 	t.Parallel()
@@ -280,4 +294,15 @@ data "portainer_kubernetes_namespace_access" "a" {
 	unavailable := NewMockServer(t)
 	unavailable.On("GET", "/endpoints/3/namespaces/team-a/access", RespondString(http.StatusServiceUnavailable, "", "not yet available"))
 	k8sDSRunError(t, unavailable, config, `503`)
+}
+
+// TestKubernetesCRDDataSource_CommunityEdition: Community Edition has no CRD
+// route, and the error says the data source needs Business Edition.
+func TestKubernetesCRDDataSource_CommunityEdition(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	mock.On("GET", "/kubernetes/1/customresourcedefinitions", RespondString(http.StatusNotFound, "text/plain", "404 page not found"))
+	mock.On("GET", "/system/version", RespondJSON(http.StatusOK, map[string]interface{}{"ServerVersion": "2.45.6", "ServerEdition": "CE"}))
+	k8sDSRunError(t, mock, `data "portainer_kubernetes_crd" "c" { environment_id = 1 }`,
+		`portainer_kubernetes_crd requires Portainer Business Edition; this server is\s+Portainer CE 2.45.6`)
 }

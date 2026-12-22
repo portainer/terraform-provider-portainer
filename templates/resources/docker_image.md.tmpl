@@ -13,21 +13,10 @@ You can optionally provide registry authentication for private registries.
 ## Example Usage
 
 ### Pull public image from Docker Hub
-```hcl
-resource "portainer_docker_image" "nginx_test" {
-  endpoint_id = 1
-  image       = "nginx:alpine"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_docker_image/resource.tf" }}
 
 ### Pull private image with registry authentication
-```hcl
-resource "portainer_docker_image" "private_image" {
-  endpoint_id   = 1
-  image         = "myregistry.example.com/myimage:latest"
-  registry_auth = "username:password"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_docker_image/resource-pull-private-image-with-registry-authentication.tf" }}
 
 ## Lifecycle & Behavior
 Image will be pulled (downloaded) to the Docker host behind the specified Portainer endpoint.
@@ -64,14 +53,4 @@ This resource supports the following timeout configuration options:
 
 ### Example: Custom Timeouts
 
-```hcl
-resource "portainer_docker_image" "large_image" {
-  endpoint_id = 1
-  image       = "myregistry.example.com/large-image:latest"
-
-  timeouts {
-    create = "20m"
-    delete = "10m"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_docker_image/resource-example-custom-timeouts.tf" }}

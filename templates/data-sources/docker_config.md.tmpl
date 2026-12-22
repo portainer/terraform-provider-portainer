@@ -13,16 +13,7 @@ The `portainer_docker_config` data source allows you to look up an existing Dock
 
 ### Look up a Docker config by name
 
-```hcl
-data "portainer_docker_config" "app_cfg" {
-  endpoint_id = 1
-  name        = "app-v1-config"
-}
-
-output "config_id" {
-  value = data.portainer_docker_config.app_cfg.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_docker_config/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

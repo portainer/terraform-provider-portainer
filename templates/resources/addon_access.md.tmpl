@@ -15,22 +15,7 @@ Portainer replaces an addon's access configuration wholesale on every write, so 
 
 ## Example Usage
 
-```hcl
-resource "portainer_addon_access" "portal" {
-  addon_id = portainer_addon.portal.addon_id
-  enabled  = true
-
-  user_access {
-    user_id = portainer_user.alice.id
-    role_id = 2
-  }
-
-  team_access {
-    team_id = portainer_team.platform.id
-    role_id = 1
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_addon_access/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -47,8 +32,14 @@ Both blocks are authoritative: a user or team missing from the configuration has
 
 ## Import
 
-```bash
-terraform import portainer_addon_access.portal portal-template
-```
+{{ codefile "bash" "examples/resources/portainer_addon_access/import.sh" }}
 
 The import ID is the addon's catalog identifier.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the add-on's catalog identifier as `id` in an `import` block. The ID string above keeps working.
+
+{{ codefile "hcl" "examples/resources/portainer_addon_access/import-by-identity.tf" }}
+
+There is no list resource: every add-on has exactly one access configuration, under the add-on's ID; the [`portainer_addon` list resource](../list-resources/addon.md) lists the installed add-ons. The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

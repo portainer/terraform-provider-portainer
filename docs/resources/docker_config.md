@@ -27,9 +27,9 @@ resource "portainer_docker_config" "example_config" {
   }
 
   templating = {
-    name     = "some-driver"
-    OptionA  = "value for driver-specific option A"
-    OptionB  = "value for driver-specific option B"
+    name    = "some-driver"
+    OptionA = "value for driver-specific option A"
+    OptionB = "value for driver-specific option B"
   }
 }
 ```
@@ -83,7 +83,7 @@ Terraform 1.12 and later can also import by resource identity: the environment I
 
 ```hcl
 import {
-  to       = portainer_docker_config.example
+  to = portainer_docker_config.example
   identity = {
     endpoint_id = 1
     id          = "abc123"

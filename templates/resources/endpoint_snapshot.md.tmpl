@@ -13,16 +13,10 @@ The `portainer_endpoint_snapshot` resource allows you to trigger an immediate sn
 
 ## Example Usage
 ### Snapshot All Endpoints
-```hcl
-resource "portainer_endpoint_snapshot" "all" {}
-```
+{{ codefile "hcl" "examples/resources/portainer_endpoint_snapshot/resource.tf" }}
 
 ### Snapshot Specific Endpoint
-```hcl
-resource "portainer_endpoint_snapshot" "specific" {
-  endpoint_id = 3
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_endpoint_snapshot/resource-snapshot-specific-endpoint.tf" }}
 
 ## Lifecycle & Behavior
 This is an action: creating the resource takes the snapshot once. There is no state in Portainer to read back, so nothing is refreshed; change an argument (it forces a new resource) or use `terraform apply -replace` to run it again.

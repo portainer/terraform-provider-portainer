@@ -13,16 +13,7 @@ The `portainer_docker_network` data source allows you to look up an existing Doc
 
 ### Look up a Docker network by name
 
-```hcl
-data "portainer_docker_network" "my_network" {
-  endpoint_id = 1
-  name        = "frontend-network"
-}
-
-output "network_id" {
-  value = data.portainer_docker_network.my_network.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_docker_network/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

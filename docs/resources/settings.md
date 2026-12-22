@@ -22,12 +22,12 @@ resource "portainer_settings" "example" {
   }
 
   ldap_settings {
-    anonymous_mode     = true
-    auto_create_users  = true
-    password           = "readonly"
-    reader_dn          = "cn=readonly-account,dc=example,dc=com"
-    start_tls          = true
-    url                = "ldap.example.com:389"
+    anonymous_mode    = true
+    auto_create_users = true
+    password          = "readonly"
+    reader_dn         = "cn=readonly-account,dc=example,dc=com"
+    start_tls         = true
+    url               = "ldap.example.com:389"
   }
 }
 ```
@@ -134,7 +134,13 @@ Optional:
 
 Optional:
 
+- `hide_add_with_form` (Boolean) Whether the manual deployment forms are hidden, to encourage deployment as code. Business Edition only. Sent only when set.
+- `hide_file_upload` (Boolean) Whether the file upload option is hidden in the remaining deployment forms. Business Edition only. Sent only when set.
 - `hide_stacks_functionality` (Boolean) Whether the stacks functionality is hidden from non-admin users.
+- `hide_web_editor` (Boolean) Whether the web editor is hidden in the remaining deployment forms. Business Edition only. Sent only when set.
+- `min_application_note_length` (Number) Minimum length of the note required on applications when `require_note_on_applications` is set. Business Edition only. Sent only when set.
+- `per_env_override` (Boolean) Whether environments may override these options. Business Edition only. Sent only when set.
+- `require_note_on_applications` (Boolean) Whether a note is mandatory when deploying an application. Business Edition only. Sent only when set.
 
 
 <a id="nestedblock--internal_auth_settings"></a>
@@ -272,6 +278,20 @@ Business Edition only. Only the values set in the block are sent; the others kee
 #### `mtls` Nested Block
 
 Portainer stores the certificates as files and never returns them: `ca_cert`, `cert` and `key` keep their configured value in state.
+
+### `global_deployment_options` Block
+
+`hide_stacks_functionality` works on both editions. The other options (`hide_add_with_form`, `hide_file_upload`, `hide_web_editor`, `min_application_note_length`, `per_env_override`, `require_note_on_applications`) are Business Edition only; setting one on a Community Edition server fails before anything is sent. Portainer replaces the whole `globalDeploymentOptions` object on update, so the provider reads the current options first and sends the ones the block leaves out with Portainer's current value: setting one option never resets the others. Every option is read back, so a change made in the UI shows as drift.
+
+```hcl
+resource "portainer_settings" "this" {
+  global_deployment_options {
+    hide_web_editor              = true
+    require_note_on_applications = true
+    min_application_note_length  = 10
+  }
+}
+```
 
 ### `oidc_provider` Block
 

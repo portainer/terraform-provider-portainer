@@ -13,11 +13,7 @@ The `portainer_endpoints_edge_generate_key` ephemeral resource generates a gener
 
 ## Example Usage
 
-```hcl
-ephemeral "portainer_endpoints_edge_generate_key" "edge" {}
-
-# e.g. pass it to a write-only attribute or a provisioner of the machine that runs the agent
-```
+{{ codefile "hcl" "examples/ephemeral-resources/portainer_endpoints_edge_generate_key/ephemeral-resource.tf" }}
 
 ## Lifecycle & Behavior
 

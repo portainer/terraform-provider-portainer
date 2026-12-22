@@ -25,12 +25,28 @@ func newKubernetesResourceQuotasDataSource() datasource.DataSource {
 				k8sDSField{"creation_timestamp", types.StringType, "RFC3339 creation timestamp of the quota object."},
 			),
 		},
-	}, nil, kubernetesResourceQuotasRead)
+	}, kubernetesResourceQuotasRead)
 }
 
-func kubernetesResourceQuotasRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
-	namespace := d.Get("namespace").(string)
+type kubernetesResourceQuotasDSModel struct {
+	ID             types.String                     `tfsdk:"id"`
+	EnvironmentID  types.Int64                      `tfsdk:"environment_id"`
+	Namespace      types.String                     `tfsdk:"namespace"`
+	ResourceQuotas []kubernetesResourceQuotaDSModel `tfsdk:"resource_quotas"`
+}
+
+type kubernetesResourceQuotaDSModel struct {
+	Name              string            `tfsdk:"name"`
+	Namespace         string            `tfsdk:"namespace"`
+	Hard              map[string]string `tfsdk:"hard"`
+	Used              map[string]string `tfsdk:"used"`
+	Scopes            []string          `tfsdk:"scopes"`
+	CreationTimestamp string            `tfsdk:"creation_timestamp"`
+}
+
+func kubernetesResourceQuotasRead(ctx context.Context, client *APIClient, m *kubernetesResourceQuotasDSModel) error {
+	envID := m.EnvironmentID.ValueInt64()
+	namespace := m.Namespace.ValueString()
 
 	// The endpoint returns a corev1.ResourceQuotaList verbatim, so quantities
 	// arrive as Kubernetes quantity strings ("2", "500m", "1Gi").
@@ -57,7 +73,7 @@ func kubernetesResourceQuotasRead(ctx context.Context, client *APIClient, d *k8s
 		return fmt.Errorf("failed to list Kubernetes resource quotas in namespace %q: %w", namespace, err)
 	}
 
-	quotas := make([]map[string]interface{}, len(result.Items))
+	quotas := make([]kubernetesResourceQuotaDSModel, len(result.Items))
 	for i, q := range result.Items {
 		// status.hard is what the quota controller actually enforces; it matches
 		// spec.hard once observed, so spec is only the fallback before then.
@@ -65,32 +81,17 @@ func kubernetesResourceQuotasRead(ctx context.Context, client *APIClient, d *k8s
 		if len(hard) == 0 {
 			hard = q.Spec.Hard
 		}
-		used := q.Status.Used
-		if used == nil {
-			used = map[string]string{}
-		}
-		if hard == nil {
-			hard = map[string]string{}
-		}
-		scopes := q.Spec.Scopes
-		if scopes == nil {
-			scopes = []string{}
-		}
-
-		quotas[i] = map[string]interface{}{
-			"name":               q.Metadata.Name,
-			"namespace":          q.Metadata.Namespace,
-			"hard":               hard,
-			"used":               used,
-			"scopes":             scopes,
-			"creation_timestamp": q.Metadata.CreationTimestamp,
+		quotas[i] = kubernetesResourceQuotaDSModel{
+			Name:              q.Metadata.Name,
+			Namespace:         q.Metadata.Namespace,
+			Hard:              k8sDSStringMapOf(hard),
+			Used:              k8sDSStringMapOf(q.Status.Used),
+			Scopes:            k8sDSList(q.Spec.Scopes),
+			CreationTimestamp: q.Metadata.CreationTimestamp,
 		}
 	}
 
-	if err := d.Set("resource_quotas", quotas); err != nil {
-		return err
-	}
-
-	d.SetID(fmt.Sprintf("%d/%s/resource_quotas", envID, namespace))
+	m.ResourceQuotas = quotas
+	m.ID = types.StringValue(fmt.Sprintf("%d/%s/resource_quotas", envID, namespace))
 	return nil
 }

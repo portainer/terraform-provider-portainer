@@ -1,0 +1,1 @@
+terraform import portainer_settings_default_registry.main portainer-settings-default-registry

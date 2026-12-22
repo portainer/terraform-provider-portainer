@@ -1,0 +1,1 @@
+terraform import portainer_edge_update_schedules.example 42

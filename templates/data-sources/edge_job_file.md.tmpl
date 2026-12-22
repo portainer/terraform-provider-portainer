@@ -11,10 +11,6 @@ Reads the script an edge job runs on its target environments.
 
 ## Example Usage
 
-```hcl
-data "portainer_edge_job_file" "nightly" {
-  edge_job_id = portainer_edge_job.nightly.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_edge_job_file/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

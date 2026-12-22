@@ -13,13 +13,7 @@ Reports the lowest agent version each policy type needs.
 
 ## Example Usage
 
-```hcl
-data "portainer_policy_metadata" "requirements" {}
-
-output "policy_minimum_agents" {
-  value = data.portainer_policy_metadata.requirements.minimum_agent_versions
-}
-```
+{{ codefile "hcl" "examples/data_policy_metadata/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

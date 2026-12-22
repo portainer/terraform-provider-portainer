@@ -11,19 +11,7 @@ Lists the nodes of a Kubernetes cluster with their capacity, the headroom Portai
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_nodes" "prod" {
-  environment_id = 1
-}
-
-output "cordoned_nodes" {
-  value = [for n in data.portainer_kubernetes_nodes.prod.nodes : n.name if n.unschedulable]
-}
-
-output "unready_nodes" {
-  value = [for n in data.portainer_kubernetes_nodes.prod.nodes : n.name if !n.ready]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_nodes/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

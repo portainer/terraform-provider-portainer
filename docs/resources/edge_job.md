@@ -24,7 +24,7 @@ resource "portainer_edge_job" "string_job" {
   edge_groups     = [portainer_edge_group.static_group.id]
   endpoints       = [2]
   recurring       = true
-  file_content = <<-EOT
+  file_content    = <<-EOT
     echo "Hello from string job!"
   EOT
 }
@@ -40,7 +40,7 @@ resource "portainer_edge_group" "static_group" {
 resource "portainer_edge_job" "file_job" {
   name            = "job-from-file"
   cron_expression = "0 12 * * *"
-  edge_groups     = edge_groups     = [portainer_edge_group.static_group.id]
+  edge_groups     = [portainer_edge_group.static_group.id]
   endpoints       = [2]
   recurring       = false
   file_path       = "scripts/my-job.sh"
@@ -106,7 +106,7 @@ Terraform 1.12 and later can also import by resource identity: the object's nume
 
 ```hcl
 import {
-  to       = portainer_edge_job.example
+  to = portainer_edge_job.example
   identity = {
     id = "6"
   }

@@ -19,48 +19,13 @@ The `portainer_alerting_rule` resource manages a Portainer alert rule. It works 
 ## Example Usage
 
 ### Create a custom rule
-```hcl
-resource "portainer_alerting_rule" "disk_almost_full" {
-  name                        = "Disk almost full"
-  description                 = "Root filesystem above 90% for 10 minutes."
-  category                    = "environment"
-  enabled                     = true
-  severity                    = "warning"
-  metric_type                 = "percentage"
-  promql_expr                 = "100 - (node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"} * 100)"
-  condition_operator          = ">"
-  threshold                   = 90
-  for_duration_minutes        = 10
-  supported_environment_types = "kubernetes"
-  endpoint_group_ids          = [2]
-
-  labels = {
-    team = "platform"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_alerting_rule/resource.tf" }}
 
 ### Adopt a predefined rule
-```hcl
-data "portainer_alerting_rules" "node_not_ready" {
-  name = "Node NotReady"
-}
-
-resource "portainer_alerting_rule" "node_not_ready" {
-  rule_id  = data.portainer_alerting_rules.node_not_ready.rules[0].rule_id
-  enabled  = true
-  severity = "critical"
-  duration = 5
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_alerting_rule/resource-adopt-a-predefined-rule.tf" }}
 
 ### Disable a predefined rule
-```hcl
-resource "portainer_alerting_rule" "backup_failure" {
-  rule_id = 2
-  enabled = false
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_alerting_rule/resource-disable-a-predefined-rule.tf" }}
 
 ## Lifecycle & Behavior
 - **Create**: with `rule_id`, adopts the rule and updates it as below. Without it, sends `POST /observability/alerting/rules` (body `{"AlertingRule": {...{{ "}}" }}`) and takes the ID from the response; should the response not carry it, the newest non-built-in rule with the configured `name` is looked up in `GET /observability/alerting/rules`.
@@ -83,8 +48,14 @@ Endpoint group attachments and severity tiers have resources of their own, `port
 
 ## Import
 Alert rules can be imported using the rule ID:
-```bash
-terraform import portainer_alerting_rule.high_cpu <rule-id>
-```
+{{ codefile "bash" "examples/resources/portainer_alerting_rule/import.sh" }}
 
 An imported rule has `created = false`: destroying the resource leaves the rule in Portainer.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the rule ID as `id` in an `import` block. The ID string above keeps working.
+
+{{ codefile "hcl" "examples/resources/portainer_alerting_rule/import-by-identity.tf" }}
+
+`terraform query` (Terraform 1.14+) with the [`portainer_alerting_rule` list resource](../list-resources/alerting_rule.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

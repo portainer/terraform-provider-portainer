@@ -13,24 +13,7 @@ Ingress classes are not part of this resource; manage them with [`portainer_kube
 
 ## Example Usage
 
-```hcl
-resource "portainer_kubernetes_environment_config" "cluster" {
-  endpoint_id = 4
-
-  use_load_balancer               = true
-  use_server_metrics              = true
-  enable_resource_over_commit     = false
-  resource_over_commit_percentage = 80
-  restrict_default_namespace      = true
-
-  storage_class {
-    name                   = "local-path"
-    provisioner            = "rancher.io/local-path"
-    access_modes           = ["RWO"]
-    allow_volume_expansion = false
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_environment_config/resource.tf" }}
 
 ## Lifecycle & Behavior
 
@@ -45,6 +28,4 @@ resource "portainer_kubernetes_environment_config" "cluster" {
 
 The configuration can be imported using the numeric environment ID:
 
-```shell
-terraform import portainer_kubernetes_environment_config.cluster 4
-```
+{{ codefile "shell" "examples/resources/portainer_kubernetes_environment_config/import.sh" }}

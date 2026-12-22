@@ -11,18 +11,7 @@ Lists Portainer's application template catalogue, and optionally fetches the sta
 
 ## Example Usage
 
-```hcl
-data "portainer_app_templates" "catalogue" {}
-
-output "available_templates" {
-  value = [for t in data.portainer_app_templates.catalogue.templates : t.title]
-}
-
-# Deploy a stack straight from a catalogue template.
-data "portainer_app_templates" "wordpress" {
-  template_id = 12
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_app_templates/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

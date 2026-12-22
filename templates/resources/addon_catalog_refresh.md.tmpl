@@ -15,18 +15,7 @@ Drops Portainer's cached addon catalog, so the next read loads it from the confi
 
 ## Example Usage
 
-```hcl
-resource "portainer_addon_catalog_refresh" "now" {
-  triggers = {
-    # Refresh again whenever the catalog is expected to have changed.
-    catalog_release = "2026-11"
-  }
-}
-
-data "portainer_addon_catalog" "catalog" {
-  depends_on = [portainer_addon_catalog_refresh.now]
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_addon_catalog_refresh/resource.tf" }}
 
 ## Arguments Reference
 

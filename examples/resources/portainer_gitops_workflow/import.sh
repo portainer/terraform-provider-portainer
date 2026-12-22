@@ -1,0 +1,1 @@
+terraform import portainer_gitops_workflow.platform 4

@@ -11,13 +11,7 @@ The `portainer_motd` data source reads Portainer's message of the day — the ba
 
 ## Example Usage
 
-```hcl
-data "portainer_motd" "this" {}
-
-output "portainer_announcement" {
-  value = data.portainer_motd.this.message
-}
-```
+{{ codefile "hcl" "examples/data_motd/resource.tf" }}
 
 ## Arguments Reference
 

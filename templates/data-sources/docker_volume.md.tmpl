@@ -13,16 +13,7 @@ The `portainer_docker_volume` data source allows you to look up an existing Dock
 
 ### Look up a Docker volume by name
 
-```hcl
-data "portainer_docker_volume" "data" {
-  endpoint_id = 1
-  name        = "db-data"
-}
-
-output "volume_mount" {
-  value = data.portainer_docker_volume.data.mount_point
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_docker_volume/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

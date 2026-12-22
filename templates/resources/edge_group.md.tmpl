@@ -14,26 +14,10 @@ You can create both static and dynamic edge groups using this resource.
 
 ### Create Static Edge Group
 
-```hcl
-resource "portainer_edge_group" "static_group" {
-  name    = "static-group"
-  dynamic = false
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_edge_group/resource.tf" }}
 
 ### Create Dynamic Edge Group (via tags)
-```hcl
-resource "portainer_tag" "your-tag" {
-  name = "your-tag"
-}
-
-resource "portainer_edge_group" "dynamic_group" {
-  name           = "dynamic-group"
-  dynamic        = true
-  partial_match  = true
-  tag_ids        = [portainer_tag.your-group.id]
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_edge_group/resource-create-dynamic-edge-group.tf" }}
 ## Lifecycle & Behavior
 Edge groups are updated if any of the attributes change (e.g., name, tag_ids, endpoints, etc.).
 - To delete an edge group created via Terraform, simply run:
@@ -62,21 +46,12 @@ terraform apply
 
 Edge groups can be imported using their numeric ID:
 
-```shell
-terraform import portainer_edge_group.example 4
-```
+{{ codefile "shell" "examples/resources/portainer_edge_group/import.sh" }}
 
 ### Import by identity
 
 Terraform 1.12 and later can also import by resource identity: the object's numeric ID as `id` in an `import` block. The ID string above keeps working.
 
-```hcl
-import {
-  to       = portainer_edge_group.example
-  identity = {
-    id = "4"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_edge_group/import-by-identity.tf" }}
 
 `terraform query` (Terraform 1.14+) with the [`portainer_edge_group` list resource](../list-resources/edge_group.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.1.0 on; state written by v3.0.0 gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

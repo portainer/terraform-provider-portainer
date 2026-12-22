@@ -16,7 +16,7 @@ The `portainer_tls` resource allows you to upload TLS-related files (CA, certifi
 
 ```hcl
 resource "portainer_tls" "upload_cert" {
-  certificate = "cert"  # allowed: "ca", "cert", "key"
+  certificate = "cert" # allowed: "ca", "cert", "key"
   folder      = "my-endpoint-folder"
   file_path   = "my-cert.pem"
 }

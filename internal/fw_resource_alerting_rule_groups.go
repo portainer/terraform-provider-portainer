@@ -7,7 +7,6 @@ import (
 	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
@@ -21,6 +20,7 @@ var (
 	_ resource.Resource                = (*alertingRuleGroupsResource)(nil)
 	_ resource.ResourceWithConfigure   = (*alertingRuleGroupsResource)(nil)
 	_ resource.ResourceWithImportState = (*alertingRuleGroupsResource)(nil)
+	_ resource.ResourceWithIdentity    = (*alertingRuleGroupsResource)(nil)
 )
 
 // alertingRuleGroupsResource attaches an alert rule to endpoint groups.
@@ -31,7 +31,10 @@ var (
 // cover is exactly what an operator wants under version control.
 func newAlertingRuleGroupsResource() resource.Resource { return &alertingRuleGroupsResource{} }
 
-type alertingRuleGroupsResource struct{ client *APIClient }
+type alertingRuleGroupsResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type alertingRuleGroupsModel struct {
 	ID               types.String `tfsdk:"id"`
@@ -75,6 +78,7 @@ func alertingRuleGroupsURL(client *APIClient, ruleID string) string {
 }
 
 func (r *alertingRuleGroupsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan alertingRuleGroupsModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -84,6 +88,7 @@ func (r *alertingRuleGroupsResource) Create(ctx context.Context, req resource.Cr
 }
 
 func (r *alertingRuleGroupsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan alertingRuleGroupsModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -156,6 +161,7 @@ func alertingSameIntSlices(a, b []int) bool {
 }
 
 func (r *alertingRuleGroupsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var state alertingRuleGroupsModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -198,5 +204,5 @@ func (r *alertingRuleGroupsResource) Delete(ctx context.Context, req resource.De
 }
 
 func (r *alertingRuleGroupsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 }

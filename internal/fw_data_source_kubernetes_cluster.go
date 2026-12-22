@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func newKubernetesClusterDataSource() datasource.DataSource {
@@ -32,11 +33,31 @@ func newKubernetesClusterDataSource() datasource.DataSource {
 			"max_cpu":              k8sDSComputedInt("Largest CPU allocation a single workload could still request, in millicores, across the cluster's nodes."),
 			"max_memory":           k8sDSComputedInt("Largest memory allocation a single workload could still request, in bytes, across the cluster's nodes."),
 		},
-	}, nil, kubernetesClusterRead)
+	}, kubernetesClusterRead)
 }
 
-func kubernetesClusterRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
+type kubernetesClusterDSModel struct {
+	ID                 types.String `tfsdk:"id"`
+	EnvironmentID      types.Int64  `tfsdk:"environment_id"`
+	Version            types.String `tfsdk:"version"`
+	Major              types.String `tfsdk:"major"`
+	Minor              types.String `tfsdk:"minor"`
+	Platform           types.String `tfsdk:"platform"`
+	SupportsPodRestart types.Bool   `tfsdk:"supports_pod_restart"`
+	RBACEnabled        types.Bool   `tfsdk:"rbac_enabled"`
+	ApplicationsCount  types.Int64  `tfsdk:"applications_count"`
+	NamespacesCount    types.Int64  `tfsdk:"namespaces_count"`
+	ServicesCount      types.Int64  `tfsdk:"services_count"`
+	IngressesCount     types.Int64  `tfsdk:"ingresses_count"`
+	ConfigMapsCount    types.Int64  `tfsdk:"config_maps_count"`
+	SecretsCount       types.Int64  `tfsdk:"secrets_count"`
+	VolumesCount       types.Int64  `tfsdk:"volumes_count"`
+	MaxCPU             types.Int64  `tfsdk:"max_cpu"`
+	MaxMemory          types.Int64  `tfsdk:"max_memory"`
+}
+
+func kubernetesClusterRead(ctx context.Context, client *APIClient, m *kubernetesClusterDSModel) error {
+	envID := int(m.EnvironmentID.ValueInt64())
 
 	var version struct {
 		GitVersion         string `json:"gitVersion"`
@@ -91,30 +112,25 @@ func kubernetesClusterRead(ctx context.Context, client *APIClient, d *k8sDSData)
 		return fmt.Errorf("failed to read the resource limits of environment %d: %w", envID, err)
 	}
 
-	fields := map[string]interface{}{
-		"version":              version.GitVersion,
-		"major":                version.Major,
-		"minor":                version.Minor,
-		"platform":             version.Platform,
-		"supports_pod_restart": version.SupportsPodRestart,
-		"rbac_enabled":         rbacEnabled,
-		"max_cpu":              maxLimits.CPU,
-		"max_memory":           maxLimits.Memory,
-	}
+	m.Version = types.StringValue(version.GitVersion)
+	m.Major = types.StringValue(version.Major)
+	m.Minor = types.StringValue(version.Minor)
+	m.Platform = types.StringValue(version.Platform)
+	m.SupportsPodRestart = types.BoolValue(version.SupportsPodRestart)
+	m.RBACEnabled = types.BoolValue(rbacEnabled)
+	m.MaxCPU = types.Int64Value(int64(maxLimits.CPU))
+	m.MaxMemory = types.Int64Value(int64(maxLimits.Memory))
+	// Without a dashboard entry the counters stay unset (null).
 	if len(dashboard) > 0 {
 		dash := dashboard[0]
-		fields["applications_count"] = dash.ApplicationsCount
-		fields["namespaces_count"] = dash.NamespacesCount
-		fields["services_count"] = dash.ServicesCount
-		fields["ingresses_count"] = dash.IngressesCount
-		fields["config_maps_count"] = dash.ConfigMapsCount
-		fields["secrets_count"] = dash.SecretsCount
-		fields["volumes_count"] = dash.VolumesCount
+		m.ApplicationsCount = types.Int64Value(int64(dash.ApplicationsCount))
+		m.NamespacesCount = types.Int64Value(int64(dash.NamespacesCount))
+		m.ServicesCount = types.Int64Value(int64(dash.ServicesCount))
+		m.IngressesCount = types.Int64Value(int64(dash.IngressesCount))
+		m.ConfigMapsCount = types.Int64Value(int64(dash.ConfigMapsCount))
+		m.SecretsCount = types.Int64Value(int64(dash.SecretsCount))
+		m.VolumesCount = types.Int64Value(int64(dash.VolumesCount))
 	}
-	if err := d.SetFields(fields); err != nil {
-		return err
-	}
-
-	d.SetID(strconv.Itoa(envID) + "/cluster")
+	m.ID = types.StringValue(strconv.Itoa(envID) + "/cluster")
 	return nil
 }

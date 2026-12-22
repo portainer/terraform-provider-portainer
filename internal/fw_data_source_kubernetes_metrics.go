@@ -34,7 +34,28 @@ func newKubernetesPodMetricsDataSource() datasource.DataSource {
 				k8sContainerUsageField(),
 			),
 		},
-	}, nil, kubernetesPodMetricsRead)
+	}, kubernetesPodMetricsRead)
+}
+
+type kubernetesPodMetricsDSModel struct {
+	ID            types.String                `tfsdk:"id"`
+	EnvironmentID types.Int64                 `tfsdk:"environment_id"`
+	Namespace     types.String                `tfsdk:"namespace"`
+	Pod           types.String                `tfsdk:"pod"`
+	Pods          []kubernetesPodUsageDSModel `tfsdk:"pods"`
+}
+
+type kubernetesPodUsageDSModel struct {
+	Name       string                            `tfsdk:"name"`
+	Timestamp  string                            `tfsdk:"timestamp"`
+	Window     string                            `tfsdk:"window"`
+	Containers []kubernetesContainerUsageDSModel `tfsdk:"containers"`
+}
+
+type kubernetesContainerUsageDSModel struct {
+	Name   string `tfsdk:"name"`
+	CPU    string `tfsdk:"cpu"`
+	Memory string `tfsdk:"memory"`
 }
 
 type k8sPodMetrics struct {
@@ -49,33 +70,34 @@ type k8sPodMetrics struct {
 	} `json:"containers"`
 }
 
-func (p k8sPodMetrics) toMap() map[string]interface{} {
-	containers := make([]map[string]interface{}, len(p.Containers))
+func (p k8sPodMetrics) toModel() kubernetesPodUsageDSModel {
+	containers := make([]kubernetesContainerUsageDSModel, len(p.Containers))
 	for i, c := range p.Containers {
-		containers[i] = map[string]interface{}{
-			"name": c.Name, "cpu": c.Usage["cpu"], "memory": c.Usage["memory"],
+		containers[i] = kubernetesContainerUsageDSModel{
+			Name: c.Name, CPU: c.Usage["cpu"], Memory: c.Usage["memory"],
 		}
 	}
-	return map[string]interface{}{
-		"name": p.Metadata.Name, "timestamp": p.Timestamp,
-		"window": p.Window, "containers": containers,
+	return kubernetesPodUsageDSModel{
+		Name: p.Metadata.Name, Timestamp: p.Timestamp,
+		Window: p.Window, Containers: containers,
 	}
 }
 
-func kubernetesPodMetricsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
-	namespace := d.Get("namespace").(string)
+func kubernetesPodMetricsRead(ctx context.Context, client *APIClient, m *kubernetesPodMetricsDSModel) error {
+	envID := m.EnvironmentID.ValueInt64()
+	namespace := m.Namespace.ValueString()
+	pod := m.Pod.ValueString()
 
-	var pods []map[string]interface{}
+	var pods []kubernetesPodUsageDSModel
 
-	if pod, ok := d.GetOk("pod"); ok {
+	if pod != "" {
 		// The single-pod endpoint returns one object rather than a list.
 		var single k8sPodMetrics
-		url := fmt.Sprintf("%s/kubernetes/%d/metrics/pods/%s/%s", client.Endpoint, envID, namespace, pod.(string))
+		url := fmt.Sprintf("%s/kubernetes/%d/metrics/pods/%s/%s", client.Endpoint, envID, namespace, pod)
 		if err := doJSON(ctx, client, http.MethodGet, url, nil, &single); err != nil {
-			return fmt.Errorf("failed to read the metrics of pod %s/%s: %w", namespace, pod.(string), err)
+			return fmt.Errorf("failed to read the metrics of pod %s/%s: %w", namespace, pod, err)
 		}
-		pods = []map[string]interface{}{single.toMap()}
+		pods = []kubernetesPodUsageDSModel{single.toModel()}
 	} else {
 		var list struct {
 			Items []k8sPodMetrics `json:"items"`
@@ -84,17 +106,14 @@ func kubernetesPodMetricsRead(ctx context.Context, client *APIClient, d *k8sDSDa
 		if err := doJSON(ctx, client, http.MethodGet, url, nil, &list); err != nil {
 			return fmt.Errorf("failed to read the pod metrics of namespace %s: %w", namespace, err)
 		}
-		pods = make([]map[string]interface{}, len(list.Items))
+		pods = make([]kubernetesPodUsageDSModel, len(list.Items))
 		for i, p := range list.Items {
-			pods[i] = p.toMap()
+			pods[i] = p.toModel()
 		}
 	}
 
-	if err := d.Set("pods", pods); err != nil {
-		return err
-	}
-
-	d.SetID(fmt.Sprintf("%d/%s/%s/pod-metrics", envID, namespace, d.Get("pod").(string)))
+	m.Pods = pods
+	m.ID = types.StringValue(fmt.Sprintf("%d/%s/%s/pod-metrics", envID, namespace, pod))
 	return nil
 }
 
@@ -109,12 +128,22 @@ func newKubernetesNodeMetricsDataSource() datasource.DataSource {
 			"timestamp": k8sDSComputedString("When the sample was taken."),
 			"window":    k8sDSComputedString("Length of the sampling window, such as `30s`."),
 		},
-	}, nil, kubernetesNodeMetricsRead)
+	}, kubernetesNodeMetricsRead)
 }
 
-func kubernetesNodeMetricsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
-	node := d.Get("node").(string)
+type kubernetesNodeMetricsDSModel struct {
+	ID            types.String `tfsdk:"id"`
+	EnvironmentID types.Int64  `tfsdk:"environment_id"`
+	Node          types.String `tfsdk:"node"`
+	CPU           types.String `tfsdk:"cpu"`
+	Memory        types.String `tfsdk:"memory"`
+	Timestamp     types.String `tfsdk:"timestamp"`
+	Window        types.String `tfsdk:"window"`
+}
+
+func kubernetesNodeMetricsRead(ctx context.Context, client *APIClient, m *kubernetesNodeMetricsDSModel) error {
+	envID := m.EnvironmentID.ValueInt64()
+	node := m.Node.ValueString()
 
 	var metrics struct {
 		Timestamp string            `json:"timestamp"`
@@ -126,14 +155,11 @@ func kubernetesNodeMetricsRead(ctx context.Context, client *APIClient, d *k8sDSD
 		return fmt.Errorf("failed to read the metrics of node %s: %w", node, err)
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"cpu": metrics.Usage["cpu"], "memory": metrics.Usage["memory"],
-		"timestamp": metrics.Timestamp, "window": metrics.Window,
-	}); err != nil {
-		return err
-	}
-
-	d.SetID(fmt.Sprintf("%d/%s/node-metrics", envID, node))
+	m.CPU = types.StringValue(metrics.Usage["cpu"])
+	m.Memory = types.StringValue(metrics.Usage["memory"])
+	m.Timestamp = types.StringValue(metrics.Timestamp)
+	m.Window = types.StringValue(metrics.Window)
+	m.ID = types.StringValue(fmt.Sprintf("%d/%s/node-metrics", envID, node))
 	return nil
 }
 
@@ -147,11 +173,20 @@ func newKubernetesApplicationResourcesDataSource() datasource.DataSource {
 			"memory_request": k8sDSComputedInt("Total memory requested by the cluster's applications, in bytes."),
 			"memory_limit":   k8sDSComputedInt("Total memory limit across the cluster's applications, in bytes."),
 		},
-	}, nil, kubernetesApplicationResourcesRead)
+	}, kubernetesApplicationResourcesRead)
 }
 
-func kubernetesApplicationResourcesRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
+type kubernetesApplicationResourcesDSModel struct {
+	ID            types.String  `tfsdk:"id"`
+	EnvironmentID types.Int64   `tfsdk:"environment_id"`
+	CPURequest    types.Float64 `tfsdk:"cpu_request"`
+	CPULimit      types.Float64 `tfsdk:"cpu_limit"`
+	MemoryRequest types.Int64   `tfsdk:"memory_request"`
+	MemoryLimit   types.Int64   `tfsdk:"memory_limit"`
+}
+
+func kubernetesApplicationResourcesRead(ctx context.Context, client *APIClient, m *kubernetesApplicationResourcesDSModel) error {
+	envID := m.EnvironmentID.ValueInt64()
 
 	var resources struct {
 		CPURequest    float64 `json:"CpuRequest"`
@@ -164,13 +199,10 @@ func kubernetesApplicationResourcesRead(ctx context.Context, client *APIClient, 
 		return fmt.Errorf("failed to read the application resources of environment %d: %w", envID, err)
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"cpu_request": resources.CPURequest, "cpu_limit": resources.CPULimit,
-		"memory_request": resources.MemoryRequest, "memory_limit": resources.MemoryLimit,
-	}); err != nil {
-		return err
-	}
-
-	d.SetID(fmt.Sprintf("%d/application-resources", envID))
+	m.CPURequest = types.Float64Value(resources.CPURequest)
+	m.CPULimit = types.Float64Value(resources.CPULimit)
+	m.MemoryRequest = types.Int64Value(int64(resources.MemoryRequest))
+	m.MemoryLimit = types.Int64Value(int64(resources.MemoryLimit))
+	m.ID = types.StringValue(fmt.Sprintf("%d/application-resources", envID))
 	return nil
 }

@@ -15,25 +15,11 @@ The `portainer_stack` list resource lists the Portainer stacks (Docker standalon
 
 ### List everything (`main.tfquery.hcl`)
 
-```hcl
-list "portainer_stack" "all" {
-  provider = portainer
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_stack/list-resource.tfquery.hcl" }}
 
 ### Filter and include the full resource
 
-```hcl
-list "portainer_stack" "selected" {
-  provider         = portainer
-  include_resource = true
-
-  config {
-    endpoint_id     = 1
-    deployment_type = "swarm"
-  }
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_stack/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
 
 ```shell
 terraform query

@@ -13,11 +13,7 @@ Reports the agent version each environment ran before its last update, which is 
 
 ## Example Usage
 
-```hcl
-data "portainer_edge_update_previous_versions" "shops" {
-  edge_group_ids = [portainer_edge_group.shops.id]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_edge_update_previous_versions/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

@@ -1,0 +1,1 @@
+terraform import portainer_alerting_rule_tiers.cpu_saturation 7

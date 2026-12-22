@@ -17,14 +17,6 @@ Portainer's own KubeSolo install over SSH (`/kubesolo/tests` and `/kubesolo/inst
 
 ## Example Usage
 
-```hcl
-data "portainer_kubesolo_config" "edge" {
-  environment_id = portainer_environment.kubesolo.id
-}
-
-output "kubesolo_version" {
-  value = data.portainer_kubesolo_config.edge.version
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubesolo_config/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

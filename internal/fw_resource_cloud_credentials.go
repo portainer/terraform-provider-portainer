@@ -28,11 +28,15 @@ var (
 	_ resource.Resource                = (*cloudCredentialsResource)(nil)
 	_ resource.ResourceWithConfigure   = (*cloudCredentialsResource)(nil)
 	_ resource.ResourceWithImportState = (*cloudCredentialsResource)(nil)
+	_ resource.ResourceWithIdentity    = (*cloudCredentialsResource)(nil)
 )
 
 func newCloudCredentialsResource() resource.Resource { return &cloudCredentialsResource{} }
 
-type cloudCredentialsResource struct{ client *APIClient }
+type cloudCredentialsResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type cloudCredentialsModel struct {
 	ID            types.String `tfsdk:"id"`
@@ -66,7 +70,7 @@ func (r *cloudCredentialsResource) Schema(_ context.Context, _ resource.SchemaRe
 				Required:    true,
 				Sensitive:   true,
 				ElementType: types.StringType,
-				Description: "JSON-encoded credentials for the provider",
+				Description: "Provider-specific credentials as a map of key to string value, e.g. accessKeyId and secretAccessKey for AWS.",
 			},
 		},
 	}
@@ -99,6 +103,7 @@ func (r *cloudCredentialsResource) Create(ctx context.Context, req resource.Crea
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	payload, ok := r.payload(ctx, &plan, &resp.Diagnostics)
 	if !ok {
 		return
@@ -117,6 +122,7 @@ func (r *cloudCredentialsResource) Create(ctx context.Context, req resource.Crea
 func (r *cloudCredentialsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state cloudCredentialsModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -166,6 +172,7 @@ func (r *cloudCredentialsResource) Update(ctx context.Context, req resource.Upda
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	// The form used to go out as request headers with an empty body, so the
 	// update never reached Portainer and the credentials were exposed in the
 	// headers instead.
@@ -192,5 +199,5 @@ func (r *cloudCredentialsResource) Delete(ctx context.Context, req resource.Dele
 }
 
 func (r *cloudCredentialsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 }

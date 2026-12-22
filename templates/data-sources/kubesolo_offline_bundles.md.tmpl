@@ -15,13 +15,7 @@ Portainer's own KubeSolo install over SSH (`/kubesolo/tests` and `/kubesolo/inst
 
 ## Example Usage
 
-```hcl
-data "portainer_kubesolo_offline_bundles" "all" {}
-
-output "offline_architectures" {
-  value = [for b in data.portainer_kubesolo_offline_bundles.all.bundles : "${b.arch}/${b.libc}"]
-}
-```
+{{ codefile "hcl" "examples/data_kubesolo_offline_bundles/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

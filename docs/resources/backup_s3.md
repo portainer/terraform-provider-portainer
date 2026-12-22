@@ -24,7 +24,7 @@ resource "portainer_backup_s3" "s3_backup" {
   region             = "s3_region"
   s3_compatible_host = "s3_endpoint"
   password           = "backup_password"
-  cron_rule          = var.backup_cron_rule   # optional
+  cron_rule          = var.backup_cron_rule # optional
 }
 ```
 - [Example on GitHub](https://github.com/portainer/terraform-provider-portainer/tree/main/examples/backup_s3)

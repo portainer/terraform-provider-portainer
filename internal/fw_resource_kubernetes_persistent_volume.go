@@ -176,9 +176,11 @@ func (r *kubernetesPersistentVolumeResource) Create(ctx context.Context, req res
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	kubernetesPVIdentity.setID(ctx, plan.ID.ValueString(), resp.Identity, &resp.Diagnostics)
 }
 
 func (r *kubernetesPersistentVolumeResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	kubernetesPVIdentity.setFromState(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var state kubernetesPersistentVolumeModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -232,8 +234,10 @@ func (r *kubernetesPersistentVolumeResource) Delete(ctx context.Context, req res
 }
 
 // ImportState takes "<environment_id>:<name>", or the "<environment_id>/<name>"
-// form from before v3.0.0, and stores the ID in the current format.
+// form from before v3.0.0, and stores the ID in the current format. The
+// identity { environment_id, name } is joined into the current format.
 func (r *kubernetesPersistentVolumeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	req.ID = kubernetesPVIdentity.importID(ctx, req, &resp.Diagnostics)
 	const format = "<environment_id>:<name>"
 	parts, err := importIDPartsCompat(req.ID, "/", 2, format)
 	if err != nil {

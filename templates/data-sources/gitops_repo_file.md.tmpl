@@ -11,27 +11,14 @@ The `portainer_gitops_repo_file` data source reads a file from a Git repository 
 
 ## Example Usage
 
-```hcl
-data "portainer_gitops_repo_file" "compose" {
-  repository_url = "https://github.com/portainer/portainer.git"
-  reference      = "refs/heads/main"
-  target_file    = "docker-compose.yml"
-}
-
-output "compose_content" {
-  value = data.portainer_gitops_repo_file.compose.file_content
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_gitops_repo_file/data-source.tf" }}
 
 ### With authentication
-```hcl
-data "portainer_gitops_repo_file" "private_file" {
-  repository_url = "https://github.com/my-org/private-repo.git"
-  reference      = "refs/heads/main"
-  target_file    = "deploy/values.yaml"
-  username       = "my-user"
-  password       = var.git_password
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_gitops_repo_file/data-source-with-authentication.tf" }}
+
+### With the credentials of a GitOps source
+{{ codefile "hcl" "examples/data-sources/portainer_gitops_repo_file/data-source-with-the-credentials-of-a-gitops-source.tf" }}
+
+`source_id` needs Portainer 2.45 or later; `stack_id` (reuse a stack's stored Git credentials) Business Edition 2.45 or later.
 
 {{ .SchemaMarkdown | trimspace }}

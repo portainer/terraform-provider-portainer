@@ -17,28 +17,7 @@ The `portainer_backup_azure_execute` action runs an Azure Blob backup once, outs
 
 ### Run it from a lifecycle `action_trigger`
 
-```hcl
-action "portainer_backup_azure_execute" "now" {
-  config {
-    auth_method          = "storageAccountKey"
-    storage_account_name = "portainerbackups"
-    container_name       = "backups"
-    storage_account_key  = var.storage_account_key
-    password             = var.backup_password
-  }
-}
-
-resource "terraform_data" "release" {
-  input = var.release
-
-  lifecycle {
-    action_trigger {
-      events  = [before_update]
-      actions = [action.portainer_backup_azure_execute.now]
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_backup_azure_execute/action.tf" }}
 
 ### Run it on demand
 

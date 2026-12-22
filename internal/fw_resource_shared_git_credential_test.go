@@ -324,6 +324,9 @@ func newFakePatternGitCredential(m *MockServer, ignore bool) *fakePatternGitCred
 		if p, ok := b["urlPattern"].(string); ok && !ignore {
 			f.pattern = p
 		}
+		if p, ok := b["provider"]; ok && !ignore {
+			f.cred["provider"] = p
+		}
 	}
 	get := func() map[string]interface{} {
 		f.mu.Lock()
@@ -474,5 +477,90 @@ resource "portainer_shared_git_credential" "c" {
 				},
 			},
 		},
+	})
+}
+
+// TestSharedGitCredentialResource_GitProvider: git_provider is sent on create
+// and update only when configured, read back while managed (drift shows),
+// and a server that drops it fails the apply with the requirement.
+func TestSharedGitCredentialResource_GitProvider(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	fake := newFakePatternGitCredential(mock, false)
+	cfg := func(provider string) string {
+		return mockProviderConfig(mock) + fmt.Sprintf(`
+resource "portainer_shared_git_credential" "c" {
+  name     = "c"
+  username = "u"
+  password = "p"
+  %s
+}`, provider)
+	}
+	providerSent := func(method string, want interface{}) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			p := gsbBody(t, mock, method, map[string]string{"POST": "/cloud/gitcredentials", "PUT": "/cloud/gitcredentials/1"}[method])
+			if got, ok := p["provider"]; (want == nil && ok) || (want != nil && got != want) {
+				return fmt.Errorf("%s provider: want %v, got %v (present=%v)", method, want, got, ok)
+			}
+			return nil
+		}
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{
+			{
+				Config: cfg(`git_provider = 2`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_shared_git_credential.c", "git_provider", "2"),
+					providerSent("POST", float64(2)),
+				),
+			},
+			{Config: cfg(`git_provider = 2`), PlanOnly: true},
+			{
+				PreConfig: func() {
+					fake.mu.Lock()
+					fake.cred["provider"] = 1
+					fake.mu.Unlock()
+				},
+				Config:             cfg(`git_provider = 2`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+			{
+				Config: cfg(`git_provider = 0`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("portainer_shared_git_credential.c", "git_provider", "0"),
+					providerSent("PUT", float64(0)),
+				),
+			},
+			{
+				Config: cfg(""),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckNoResourceAttr("portainer_shared_git_credential.c", "git_provider"),
+					providerSent("PUT", nil),
+				),
+			},
+			{Config: cfg(""), PlanOnly: true},
+		},
+	})
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps:                    []resource.TestStep{{Config: cfg(`git_provider = 7`), PlanOnly: true, ExpectError: regexp.MustCompile(`Invalid Attribute Value`)}},
+	})
+
+	ignoring := NewMockServer(t)
+	newFakePatternGitCredential(ignoring, true)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{{
+			Config: mockProviderConfig(ignoring) + `
+resource "portainer_shared_git_credential" "c" {
+  name         = "c"
+  username     = "u"
+  password     = "p"
+  git_provider = 1
+}`,
+			ExpectError: regexp.MustCompile(`Failed to apply git_provider`),
+		}},
 	})
 }

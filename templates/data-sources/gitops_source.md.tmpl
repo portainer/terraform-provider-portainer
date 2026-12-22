@@ -11,16 +11,7 @@ The `portainer_gitops_source` data source reads a single GitOps source by ID, in
 
 ## Example Usage
 
-```hcl
-data "portainer_gitops_source" "infra" {
-  source_id = 12
-}
-
-# A source cannot be deleted while a workflow still uses it.
-output "infra_workflows" {
-  value = [for w in data.portainer_gitops_source.infra.workflows : w.name]
-}
-```
+{{ codefile "hcl" "examples/data_gitops_source/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

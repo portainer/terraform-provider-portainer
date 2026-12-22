@@ -1,0 +1,1 @@
+terraform import portainer_edge_stack.example 42

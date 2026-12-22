@@ -1,0 +1,1 @@
+terraform import portainer_docker_node.example 1:ktnbjxoalbkvbvedmg1urrz8h

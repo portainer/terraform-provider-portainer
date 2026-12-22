@@ -33,21 +33,43 @@ func newKubernetesEventsDataSource() datasource.DataSource {
 			),
 			"warning_count": k8sDSComputedInt("Number of returned events of type `Warning`, which is what usually explains a workload that will not start."),
 		},
-	}, nil, kubernetesEventsRead)
+	}, kubernetesEventsRead)
 }
 
-func kubernetesEventsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
-	namespace := d.Get("namespace").(string)
+type kubernetesEventsDSModel struct {
+	ID            types.String             `tfsdk:"id"`
+	EnvironmentID types.Int64              `tfsdk:"environment_id"`
+	Namespace     types.String             `tfsdk:"namespace"`
+	ResourceID    types.String             `tfsdk:"resource_id"`
+	Events        []kubernetesEventDSModel `tfsdk:"events"`
+	WarningCount  types.Int64              `tfsdk:"warning_count"`
+}
+
+type kubernetesEventDSModel struct {
+	Type           string `tfsdk:"type"`
+	Reason         string `tfsdk:"reason"`
+	Message        string `tfsdk:"message"`
+	Count          int    `tfsdk:"count"`
+	Namespace      string `tfsdk:"namespace"`
+	Kind           string `tfsdk:"kind"`
+	Name           string `tfsdk:"name"`
+	UID            string `tfsdk:"uid"`
+	FirstTimestamp string `tfsdk:"first_timestamp"`
+	LastTimestamp  string `tfsdk:"last_timestamp"`
+}
+
+func kubernetesEventsRead(ctx context.Context, client *APIClient, m *kubernetesEventsDSModel) error {
+	envID := m.EnvironmentID.ValueInt64()
+	namespace := m.Namespace.ValueString()
 
 	path := fmt.Sprintf("/kubernetes/%d/events", envID)
 	if namespace != "" {
 		path = fmt.Sprintf("/kubernetes/%d/namespaces/%s/events", envID, namespace)
 	}
 	query := ""
-	if v, ok := d.GetOk("resource_id"); ok && namespace == "" {
+	if v := m.ResourceID.ValueString(); v != "" && namespace == "" {
 		q := url.Values{}
-		q.Set("resourceId", v.(string))
+		q.Set("resourceId", v)
 		query = "?" + q.Encode()
 	}
 
@@ -70,7 +92,7 @@ func kubernetesEventsRead(ctx context.Context, client *APIClient, d *k8sDSData) 
 		return fmt.Errorf("failed to read Kubernetes events: %w", err)
 	}
 
-	events := make([]map[string]interface{}, len(raw))
+	events := make([]kubernetesEventDSModel, len(raw))
 	warnings := 0
 	for i, e := range raw {
 		ns := e.Namespace
@@ -80,21 +102,16 @@ func kubernetesEventsRead(ctx context.Context, client *APIClient, d *k8sDSData) 
 		if e.Type == "Warning" {
 			warnings++
 		}
-		events[i] = map[string]interface{}{
-			"type": e.Type, "reason": e.Reason, "message": e.Message, "count": e.Count,
-			"namespace": ns, "kind": e.InvolvedObject.Kind, "name": e.InvolvedObject.Name,
-			"uid":             e.InvolvedObject.UID,
-			"first_timestamp": e.FirstTimestamp, "last_timestamp": e.LastTimestamp,
+		events[i] = kubernetesEventDSModel{
+			Type: e.Type, Reason: e.Reason, Message: e.Message, Count: e.Count,
+			Namespace: ns, Kind: e.InvolvedObject.Kind, Name: e.InvolvedObject.Name,
+			UID:            e.InvolvedObject.UID,
+			FirstTimestamp: e.FirstTimestamp, LastTimestamp: e.LastTimestamp,
 		}
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"events":        events,
-		"warning_count": warnings,
-	}); err != nil {
-		return err
-	}
-
-	d.SetID(fmt.Sprintf("%d/%s/events/%s", envID, namespace, strconv.FormatInt(makeTimestamp(), 10)))
+	m.Events = events
+	m.WarningCount = types.Int64Value(int64(warnings))
+	m.ID = types.StringValue(fmt.Sprintf("%d/%s/events/%s", envID, namespace, strconv.FormatInt(makeTimestamp(), 10)))
 	return nil
 }

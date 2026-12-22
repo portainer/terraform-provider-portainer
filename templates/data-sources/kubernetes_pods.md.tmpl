@@ -15,32 +15,11 @@ The cluster-wide form requires Portainer **2.45.0** or newer; the namespaced for
 
 ### Find pods that are not running
 
-```hcl
-data "portainer_kubernetes_pods" "not_running" {
-  environment_id = 1
-  field_selector = "status.phase!=Running"
-}
-
-output "unhealthy_pods" {
-  value = [
-    for p in data.portainer_kubernetes_pods.not_running.pods : "${p.namespace}/${p.name} (${p.phase})"
-  ]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_pods/data-source.tf" }}
 
 ### Check that an application's pods are all ready
 
-```hcl
-data "portainer_kubernetes_pods" "web" {
-  environment_id = 1
-  namespace      = "default"
-  label_selector = "app=web"
-}
-
-output "web_pods_ready" {
-  value = alltrue([for p in data.portainer_kubernetes_pods.web.pods : p.ready])
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_pods/data-source-check-that-an-application-s-pods-are-all-ready.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

@@ -12,17 +12,7 @@ It returns a JWT token that can be used for other API calls or debug purposes.
 
 ## Example Usage
 
-```hcl
-resource "portainer_auth" "login" {
-  username = "admin"
-  password = "password"
-}
-
-output "jwt_token" {
-  value     = portainer_auth.login.jwt
-  sensitive = true
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_auth/resource.tf" }}
 > ✅ Note: This resource does not persist anything in Portainer. It only returns a JWT token that can be used in subsequent API calls.
 - [Example on GitHub](https://github.com/portainer/terraform-provider-portainer/tree/main/examples/auth)
 
@@ -31,12 +21,7 @@ output "jwt_token" {
 - It always re-authenticates on every terraform apply.
 - The result is a JWT token stored in state/output.
 To use the token:
-```hcl
-output "jwt_token" {
-  value     = portainer_auth.login.jwt
-  sensitive = true
-}
-```
+{{ codefile "hcl" "examples/auth/output.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

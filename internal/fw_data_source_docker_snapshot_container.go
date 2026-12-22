@@ -10,11 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var newDockerSnapshotContainerDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_docker_snapshot_container",
-	schema:     dsDockerSnapshotContainerSchema,
-	read:       dsDockerSnapshotContainerRead,
-})
+var newDockerSnapshotContainerDataSource = newModelDataSource("docker_snapshot_container", dsDockerSnapshotContainerSchema, dsDockerSnapshotContainerRead)
 
 func dsDockerSnapshotContainerSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -35,9 +31,24 @@ func dsDockerSnapshotContainerSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsDockerSnapshotContainerRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	endpointID := dkInt(d, "endpoint_id")
-	containerID := dkString(d, "container_id")
+type dsDockerSnapshotContainerModel struct {
+	ID          types.String      `tfsdk:"id"`
+	Command     types.String      `tfsdk:"command"`
+	ContainerID types.String      `tfsdk:"container_id"`
+	Created     types.Int64       `tfsdk:"created"`
+	Details     types.String      `tfsdk:"details"`
+	EndpointID  types.Int64       `tfsdk:"endpoint_id"`
+	Image       types.String      `tfsdk:"image"`
+	ImageID     types.String      `tfsdk:"image_id"`
+	Labels      map[string]string `tfsdk:"labels"`
+	Names       []string          `tfsdk:"names"`
+	State       types.String      `tfsdk:"state"`
+	Status      types.String      `tfsdk:"status"`
+}
+
+func dsDockerSnapshotContainerRead(ctx context.Context, client *APIClient, m *dsDockerSnapshotContainerModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	containerID := m.ContainerID.ValueString()
 
 	containerURL := fmt.Sprintf("%s/docker/%d/snapshot/containers/%s",
 		client.Endpoint, endpointID, url.PathEscape(containerID))
@@ -51,16 +62,18 @@ func dsDockerSnapshotContainerRead(ctx context.Context, d *dkBag, client *APICli
 		return fmt.Errorf("failed to parse container %s from the snapshot: %w", containerID, err)
 	}
 
-	fields := container.fields()
 	// id and ports are not top-level attributes here: the identifier is an
 	// argument, and the port list belongs to the listing data source.
-	delete(fields, "id")
-	delete(fields, "ports")
-	fields["details"] = string(body)
-
-	if err := d.SetFields(fields); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-docker-snapshot-container-%d-%s", endpointID, containerID))
+	entry := container.toEntry()
+	m.Command = types.StringValue(entry.Command)
+	m.Created = types.Int64Value(entry.Created)
+	m.Image = types.StringValue(entry.Image)
+	m.ImageID = types.StringValue(entry.ImageID)
+	m.Labels = entry.Labels
+	m.Names = entry.Names
+	m.State = types.StringValue(entry.State)
+	m.Status = types.StringValue(entry.Status)
+	m.Details = types.StringValue(string(body))
+	m.ID = idValue(fmt.Sprintf("portainer-docker-snapshot-container-%d-%s", endpointID, containerID))
 	return nil
 }

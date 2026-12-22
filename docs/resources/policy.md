@@ -115,3 +115,18 @@ Portainer does not return the configured `environment_type`, only the environmen
 to. The import sets `environment_type` when that is a single type (the Kubernetes policy types); for the Docker
 policy types (`docker`, `podman`, `swarm`) it stays unset, and the next plan sets it from the configuration
 (an in-place update).
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the numeric ID as `id` in an `import` block. The ID string above keeps working.
+
+```hcl
+import {
+  to = portainer_policy.example
+  identity = {
+    id = "42"
+  }
+}
+```
+
+`terraform query` (Terraform 1.14+) with the [`portainer_policy` list resource](../list-resources/policy.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

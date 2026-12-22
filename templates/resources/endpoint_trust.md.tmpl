@@ -15,26 +15,11 @@ The environment itself is created by the agent when it first calls home, not by 
 
 ## Example Usage
 
-```hcl
-data "portainer_edge_waiting_room" "pending" {}
-
-resource "portainer_endpoint_trust" "fleet" {
-  for_each = toset([for e in data.portainer_edge_waiting_room.pending.environments : tostring(e.id)])
-
-  endpoint_id    = tonumber(each.value)
-  group_id       = portainer_endpoint_group.shops.id
-  edge_group_ids = [portainer_edge_group.shops.id]
-  tag_ids        = [portainer_tag.pos.id]
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_endpoint_trust/resource.tf" }}
 
 Trusting one known environment:
 
-```hcl
-resource "portainer_endpoint_trust" "shop_floor_3" {
-  endpoint_id = 12
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_endpoint_trust/resource-2.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -52,8 +37,6 @@ Portainer has no endpoint to revoke trust. Destroying this resource stops managi
 
 ## Import
 
-```bash
-terraform import portainer_endpoint_trust.shop_floor_3 12
-```
+{{ codefile "bash" "examples/resources/portainer_endpoint_trust/import.sh" }}
 
 The import ID is the environment identifier. Import only records that the environment is trusted - the relation arguments are not read back, because Portainer reports the merged result and importing it would make Terraform plan a replacement against its own configuration.

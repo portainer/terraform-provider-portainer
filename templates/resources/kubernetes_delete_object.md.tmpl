@@ -13,14 +13,7 @@ The `portainer_kubernetes_delete_object` resource allows you to delete Kubernete
 > **See also:** the [`portainer_kubernetes_delete_object` action](../actions/kubernetes_delete_object.md) (Terraform >= 1.14) runs the same operation on demand or from a lifecycle `action_trigger`, without a resource in state.
 
 ## Example Usage
-```hcl
-resource "portainer_kubernetes_delete_object" "remove_services" {
-  environment_id = 4
-  resource_type  = "services"
-  namespace      = "default"
-  names          = ["service-name-1"]
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_kubernetes_delete_object/resource.tf" }}
 
 ## Lifecycle & Behavior
 - This resource performs a POST request to the Portainer API to delete the selected objects.

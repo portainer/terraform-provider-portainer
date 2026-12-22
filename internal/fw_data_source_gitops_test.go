@@ -633,3 +633,118 @@ func TestGitopsHelmValuesDataSource_KeepsFileOrder(t *testing.T) {
 		}),
 	))
 }
+
+// TestGitopsSourceConnectionDataSource_AuthenticationOptions: the
+// authentication type, Git provider and shared credential reach the test
+// payload, without a username or password.
+func TestGitopsSourceConnectionDataSource_AuthenticationOptions(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	mock.On("POST", "/gitops/sources/12/test", RespondJSON(http.StatusOK, map[string]interface{}{"success": true}))
+
+	gitopsDSUnitTest(t, mock, `data "portainer_gitops_source_connection" "c" {
+  source_id            = 12
+  authentication_type  = "basic"
+  git_provider         = "azure-devops"
+  shared_credential_id = 4
+}`, gitopsDSCheckRequest(mock, "POST", "/gitops/sources/12/test", func(req *RecordedRequest) error {
+		payload, err := gitopsDSPayload(req)
+		if err != nil {
+			return err
+		}
+		auth, _ := payload["authentication"].(map[string]interface{})
+		want := map[string]interface{}{"type": "basic", "provider": "azure-devops", "sharedCredentialId": float64(4)}
+		if fmt.Sprint(auth) != fmt.Sprint(want) {
+			return fmt.Errorf("payload.authentication: got %v, want %v", auth, want)
+		}
+		return nil
+	}))
+}
+
+// TestGitopsRepoDataSources_SourceAndStack: source_id and stack_id reach the
+// payload of every /gitops/repo/* data source, and are left out when unset.
+func TestGitopsRepoDataSources_SourceAndStack(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, path, config string
+		response           interface{}
+	}{
+		{"refs", "/gitops/repo/refs", `data "portainer_gitops_repo_refs" "r" {
+  repository_url = "https://github.com/acme/infra"
+  %s
+}`, []string{}},
+		{"file", "/gitops/repo/file/preview", `data "portainer_gitops_repo_file" "r" {
+  repository_url = "https://github.com/acme/infra"
+  target_file    = "compose.yaml"
+  %s
+}`, map[string]interface{}{"FileContent": "x"}},
+		{"file search", "/gitops/repo/files/search", `data "portainer_gitops_repo_file_search" "r" {
+  repository = "https://github.com/acme/infra"
+  reference  = "refs/heads/main"
+  %s
+}`, []string{}},
+		{"helm values", "/gitops/repo/helm/values", `data "portainer_gitops_helm_values" "r" {
+  repository   = "https://github.com/acme/infra"
+  reference    = "refs/heads/main"
+  values_files = ["values.yaml"]
+  %s
+}`, map[string]interface{}{"mergedValues": ""}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for _, set := range []bool{true, false} {
+				mock := NewMockServer(t)
+				mock.On("POST", tc.path, RespondJSON(http.StatusOK, tc.response))
+				args := ""
+				if set {
+					args = "source_id = 7\n  stack_id  = 9"
+				}
+				gitopsDSUnitTest(t, mock, fmt.Sprintf(tc.config, args), gitopsDSCheckRequest(mock, "POST", tc.path, func(req *RecordedRequest) error {
+					payload, err := gitopsDSPayload(req)
+					if err != nil {
+						return err
+					}
+					for key, want := range map[string]float64{"sourceId": 7, "stackId": 9} {
+						got, ok := payload[key]
+						if set && got != want {
+							return fmt.Errorf("payload.%s: got %v, want %v", key, got, want)
+						}
+						if !set && ok {
+							return fmt.Errorf("payload.%s must be left out when unset, got %v", key, got)
+						}
+					}
+					return nil
+				}))
+			}
+		})
+	}
+}
+
+// TestGitopsDataSources_BusinessEditionArgsOnCE: the Business Edition
+// arguments of the connection test and the file preview fail on Community
+// Edition instead of being ignored there.
+func TestGitopsDataSources_BusinessEditionArgsOnCE(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, path, config, want string }{
+		{"connection", "/gitops/sources/test", `data "portainer_gitops_source_connection" "c" {
+  url                 = "https://github.com/acme/infra"
+  authentication_type = "token"
+}`, `authentication_type require Portainer Business Edition`},
+		{"file", "/gitops/repo/file/preview", `data "portainer_gitops_repo_file" "r" {
+  repository_url = "https://github.com/acme/infra"
+  target_file    = "compose.yaml"
+  stack_id       = 9
+}`, `stack_id require Portainer Business Edition`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mock := NewMockServer(t)
+			mock.On("GET", "/system/version", RespondJSON(http.StatusOK, map[string]string{"ServerVersion": "2.45.4", "ServerEdition": "CE"}))
+			mock.On("POST", tc.path, RespondJSON(http.StatusOK, map[string]interface{}{"success": true, "FileContent": "x"}))
+			dataSourceErrorTest(t, mock, tc.config, tc.want)
+			if mock.FindRequest("POST", tc.path) != nil {
+				t.Fatalf("%s must not be sent to a Community Edition server", tc.path)
+			}
+		})
+	}
+}

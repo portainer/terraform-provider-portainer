@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_rolebinding.example 1:default:my-rolebinding

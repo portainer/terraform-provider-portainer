@@ -17,24 +17,7 @@ The `portainer_addon_repair` action reissues the credential an installed addon a
 
 ### Run it from a lifecycle `action_trigger`
 
-```hcl
-action "portainer_addon_repair" "portal" {
-  config {
-    addon_id = "portal-template"
-  }
-}
-
-resource "terraform_data" "portal_credential" {
-  input = var.portal_credential_rotation
-
-  lifecycle {
-    action_trigger {
-      events  = [after_update]
-      actions = [action.portainer_addon_repair.portal]
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_addon_repair/action.tf" }}
 
 ### Run it on demand
 

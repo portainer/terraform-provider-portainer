@@ -19,11 +19,7 @@ Rotates the signing key of Portainer's OIDC provider. From then on tokens are si
 
 ### Run it on demand
 
-```hcl
-action "portainer_oidc_keys_rotate" "now" {
-  config {}
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_oidc_keys_rotate/action.tf" }}
 
 ```shell
 terraform apply -invoke action.portainer_oidc_keys_rotate.now

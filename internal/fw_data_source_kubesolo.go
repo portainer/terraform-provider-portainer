@@ -99,7 +99,7 @@ func (d *kubeSoloVersionsDataSource) Read(ctx context.Context, _ datasource.Read
 		ID:          types.StringValue("portainer-kubesolo-versions"),
 		Bundled:     types.StringValue(versions.Bundled),
 		Minimum:     types.StringValue(versions.Minimum),
-		Versions:    edgeStringList(versions.Versions),
+		Versions:    stringListValue(versions.Versions),
 		GithubError: types.StringValue(versions.GithubError),
 	})...)
 }

@@ -1,0 +1,1 @@
+terraform import portainer_ssrf_allowlist.main portainer-ssrf-allowlist

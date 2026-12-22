@@ -83,3 +83,34 @@ func TestHelmGitDryRunDataSource_HTTPError(t *testing.T) {
 		}},
 	})
 }
+
+// TestHelmGitDryRunDataSource_SourceID: a stored GitOps source reaches the
+// payload as sourceId.
+func TestHelmGitDryRunDataSource_SourceID(t *testing.T) {
+	t.Parallel()
+	mock := NewMockServer(t)
+	mock.On("POST", "/endpoints/3/kubernetes/helm/git/dryrun", RespondJSON(http.StatusOK, map[string]interface{}{"manifest": "", "version": 1}))
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV5ProviderFactories: testProtoV5Factories,
+		Steps: []resource.TestStep{{
+			Config: mockProviderConfig(mock) + `
+data "portainer_helm_git_dryrun" "d" {
+  endpoint_id    = 3
+  repository_url = "https://github.com/owner/chart.git"
+  source_id      = 8
+}
+`,
+			Check: func(*terraform.State) error {
+				var payload map[string]interface{}
+				post := mock.FindRequest("POST", "/endpoints/3/kubernetes/helm/git/dryrun")
+				if post == nil || post.DecodeJSON(&payload) != nil {
+					return fmt.Errorf("expected a JSON POST to the dry run endpoint")
+				}
+				if payload["sourceId"] != float64(8) {
+					return fmt.Errorf("payload.sourceId: got %v", payload["sourceId"])
+				}
+				return nil
+			},
+		}},
+	})
+}

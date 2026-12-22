@@ -13,15 +13,7 @@ The `portainer_kubernetes_gateway_classes` data source lists the Gateway API Gat
 
 ## Example Usage
 
-```hcl
-data "portainer_kubernetes_gateway_classes" "all" {
-  environment_id = 1
-}
-
-output "gateway_class_names" {
-  value = [for c in data.portainer_kubernetes_gateway_classes.all.gateway_classes : c.name]
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_kubernetes_gateway_classes/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

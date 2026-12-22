@@ -17,21 +17,21 @@ The `portainer_container_exec` resource allows you to remotely execute a command
 ### Run command in standalone container
 ```hcl
 resource "portainer_container_exec" "standalone" {
-  endpoint_id   = 1
-  service_name  = "my-nginx-container"
-  command       = "nginx -v"
-  user          = "root"
+  endpoint_id  = 1
+  service_name = "my-nginx-container"
+  command      = "nginx -v"
+  user         = "root"
 }
 ```
 
 ### Run command in swarm service container
 ```hcl
 resource "portainer_container_exec" "swarm_exec" {
-  endpoint_id   = 2
-  service_name  = "my-service-name"
-  command       = "ls -la /etc"
-  user          = "root"
-  mode          = "swarm"
+  endpoint_id  = 2
+  service_name = "my-service-name"
+  command      = "ls -la /etc"
+  user         = "root"
+  mode         = "swarm"
 }
 ```
 ---
@@ -57,10 +57,10 @@ This resource supports the following [timeouts](https://developer.hashicorp.com/
 ### Example
 ```hcl
 resource "portainer_container_exec" "standalone" {
-  endpoint_id   = 1
-  service_name  = "my-nginx-container"
-  command       = "nginx -v"
-  user          = "root"
+  endpoint_id  = 1
+  service_name = "my-nginx-container"
+  command      = "nginx -v"
+  user         = "root"
 
   timeouts {
     create = "10m"

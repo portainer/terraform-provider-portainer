@@ -19,14 +19,7 @@ Ends every session of a client of Portainer's OIDC provider, or only one user's 
 
 ### Run it on demand
 
-```hcl
-action "portainer_oidc_client_sessions_end" "now" {
-  config {
-    client_id = tonumber(portainer_oidc_client.grafana.id)
-    user_id   = var.user_id
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_oidc_client_sessions_end/action.tf" }}
 
 ```shell
 terraform apply -invoke action.portainer_oidc_client_sessions_end.now

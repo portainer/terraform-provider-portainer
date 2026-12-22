@@ -46,21 +46,7 @@ func patternSites(dir string) (map[string][]string, error) {
 		}
 		parsed = append(parsed, f)
 	}
-	// URL helpers, as in providerPatterns.
-	helpers := map[string]string{}
-	for _, f := range parsed {
-		for _, decl := range f.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil || len(fn.Body.List) != 1 {
-				continue
-			}
-			if ret, ok := fn.Body.List[0].(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
-				if s := render(ret.Results[0], nil); pathSegments(s) != nil {
-					helpers[fn.Name.Name] = s
-				}
-			}
-		}
-	}
+	helpers := urlHelpers(parsed)
 	sites := map[string][]string{}
 	// The operands of a "+" chain are parts of the whole path
 	// (Endpoint + "/upload/tls/" + kind), not paths of their own.

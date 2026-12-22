@@ -40,11 +40,15 @@ var (
 	_ resource.Resource                = (*policyResource)(nil)
 	_ resource.ResourceWithConfigure   = (*policyResource)(nil)
 	_ resource.ResourceWithImportState = (*policyResource)(nil)
+	_ resource.ResourceWithIdentity    = (*policyResource)(nil)
 )
 
 func newPolicyResource() resource.Resource { return &policyResource{} }
 
-type policyResource struct{ client *APIClient }
+type policyResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type policyResourceModel struct {
 	ID                types.String `tfsdk:"id"`
@@ -152,6 +156,7 @@ func (r *policyResource) Create(ctx context.Context, req resource.CreateRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	payload, err := policyPayload(ctx, plan)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create policy", err.Error())
@@ -191,6 +196,7 @@ func (r *policyResource) refreshAfterWrite(ctx context.Context, m *policyResourc
 func (r *policyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state policyResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -238,6 +244,7 @@ func (r *policyResource) Update(ctx context.Context, req resource.UpdateRequest,
 		return
 	}
 	plan.ID = state.ID
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	payload, err := policyPayload(ctx, plan)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update policy", err.Error())
@@ -265,5 +272,5 @@ func (r *policyResource) Delete(ctx context.Context, req resource.DeleteRequest,
 }
 
 func (r *policyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 }

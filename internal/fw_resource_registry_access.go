@@ -25,11 +25,16 @@ var (
 	_ resource.Resource                = (*registryAccessResource)(nil)
 	_ resource.ResourceWithConfigure   = (*registryAccessResource)(nil)
 	_ resource.ResourceWithImportState = (*registryAccessResource)(nil)
+	_ resource.ResourceWithIdentity    = (*registryAccessResource)(nil)
 )
 
 func newRegistryAccessResource() resource.Resource { return &registryAccessResource{} }
 
 type registryAccessResource struct{ client *APIClient }
+
+func (r *registryAccessResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
+	resp.IdentitySchema = registryAccessIdentity.schema()
+}
 
 type registryAccessModel struct {
 	ID         types.String `tfsdk:"id"`
@@ -90,6 +95,12 @@ func (r *registryAccessResource) Configure(_ context.Context, req resource.Confi
 // <registry_id>:<endpoint_id>:user:<user_id>, or the same with "/" from before
 // v3.0.0.
 func (r *registryAccessResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	registryAccessIdentity.importState(ctx, req, resp, r.importID)
+}
+
+// importID imports by the import ID (the identity { registry_id, endpoint_id,
+// principal_type, principal_id } stands for one).
+func (r *registryAccessResource) importID(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	const format = "<registry_id>:<endpoint_id>:team:<team_id> or <registry_id>:<endpoint_id>:user:<user_id>"
 	parts, err := importIDPartsCompat(req.ID, "/", 4, format)
 	if err != nil {
@@ -123,6 +134,7 @@ func (r *registryAccessResource) ImportState(ctx context.Context, req resource.I
 }
 
 func (r *registryAccessResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { registryAccessIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan registryAccessModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -133,6 +145,7 @@ func (r *registryAccessResource) Create(ctx context.Context, req resource.Create
 
 // Update sends the same request as Create.
 func (r *registryAccessResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	defer func() { registryAccessIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan registryAccessModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -194,6 +207,7 @@ func (r *registryAccessResource) apply(ctx context.Context, plan *registryAccess
 }
 
 func (r *registryAccessResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	registryAccessIdentity.setFromState(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var state registryAccessModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {

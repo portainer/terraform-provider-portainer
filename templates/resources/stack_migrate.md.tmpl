@@ -15,31 +15,14 @@ The `portainer_stack_migrate` resource triggers migration of a stack from one Po
 
 ## Example Usage
 
-```hcl
-resource "portainer_stack_migrate" "move" {
-  stack_id           = 5
-  target_endpoint_id = 2
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_stack_migrate/resource.tf" }}
 
 ### Migrate with rename
 
-```hcl
-resource "portainer_stack_migrate" "move_renamed" {
-  stack_id           = 5
-  target_endpoint_id = 2
-  stack_name         = "my-stack-production"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_stack_migrate/resource-migrate-with-rename.tf" }}
 
 ### Migrate to a Swarm environment
 
-```hcl
-resource "portainer_stack_migrate" "move_swarm" {
-  stack_id           = 5
-  target_endpoint_id = 3
-  swarm_id           = "jpofkc0i9uo9wtx1zesuk649w"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_stack_migrate/resource-migrate-to-a-swarm-environment.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}

@@ -6,13 +6,10 @@ import (
 	"net/http"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var newDockerNodeDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_docker_node",
-	schema:     dsDockerNodeSchema,
-	read:       dsDockerNodeRead,
-})
+var newDockerNodeDataSource = newModelDataSource("docker_node", dsDockerNodeSchema, dsDockerNodeRead)
 
 func dsDockerNodeSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -26,9 +23,17 @@ func dsDockerNodeSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsDockerNodeRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	endpointID := dkInt(d, "endpoint_id")
-	hostname := dkString(d, "hostname")
+type dsDockerNodeModel struct {
+	ID         types.String `tfsdk:"id"`
+	EndpointID types.Int64  `tfsdk:"endpoint_id"`
+	Hostname   types.String `tfsdk:"hostname"`
+	Role       types.String `tfsdk:"role"`
+	Status     types.String `tfsdk:"status"`
+}
+
+func dsDockerNodeRead(ctx context.Context, client *APIClient, m *dsDockerNodeModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	hostname := m.Hostname.ValueString()
 
 	path := fmt.Sprintf("/endpoints/%d/docker/nodes", endpointID)
 	var nodes []struct {
@@ -50,13 +55,9 @@ func dsDockerNodeRead(ctx context.Context, d *dkBag, client *APIClient) error {
 
 	for _, n := range nodes {
 		if n.Description.Hostname == hostname {
-			d.SetID(n.ID)
-			if err := d.Set("role", n.Spec.Role); err != nil {
-				return err
-			}
-			if err := d.Set("status", n.Status.State); err != nil {
-				return err
-			}
+			m.ID = idValue(n.ID)
+			m.Role = types.StringValue(n.Spec.Role)
+			m.Status = types.StringValue(n.Status.State)
 			return nil
 		}
 	}

@@ -1,0 +1,1 @@
+terraform import portainer_kubernetes_configmaps.example 1:default:my-configmap

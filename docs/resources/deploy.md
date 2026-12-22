@@ -75,23 +75,23 @@ resource "portainer_deploy" "deploy" {
 resource "portainer_container_exec" "exec" {
   depends_on = [portainer_deploy.deploy]
 
-  endpoint_id   = 1
-  service_name  = "web"
-  command       = "nginx -s reload"
-  user          = "root"
+  endpoint_id  = 1
+  service_name = "web"
+  command      = "nginx -s reload"
+  user         = "root"
 }
 
 ### Check service or container status after deployment
 resource "portainer_check" "check" {
   depends_on = [portainer_container_exec.exec]
 
-  endpoint_id     = 1
-  stack_name      = "nginx"
-  services_list   = "web"
-  revision        = "1.29"
-  desired_state   = "running"
-  max_retries     = 3
-  wait            = 10
+  endpoint_id         = 1
+  stack_name          = "nginx"
+  services_list       = "web"
+  revision            = "1.29"
+  desired_state       = "running"
+  max_retries         = 3
+  wait                = 10
   wait_between_checks = 5
 }
 

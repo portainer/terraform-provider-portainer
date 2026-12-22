@@ -15,35 +15,16 @@ The `portainer_container_exec` resource allows you to remotely execute a command
 ## Example Usage
 
 ### Run command in standalone container
-```hcl
-resource "portainer_container_exec" "standalone" {
-  endpoint_id   = 1
-  service_name  = "my-nginx-container"
-  command       = "nginx -v"
-  user          = "root"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_container_exec/resource.tf" }}
 
 ### Run command in swarm service container
-```hcl
-resource "portainer_container_exec" "swarm_exec" {
-  endpoint_id   = 2
-  service_name  = "my-service-name"
-  command       = "ls -la /etc"
-  user          = "root"
-  mode          = "swarm"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_container_exec/resource-run-command-in-swarm-service-container.tf" }}
 ---
 
 ## Lifecycle & Behavior
 This resource is stateless – it runs once when terraform apply is called.
 > 💡 Pro Tip: You can output the result like this:
-```hcl
-output "exec_output" {
-  value = portainer_container_exec.standalone.output
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_container_exec/resource-lifecycle-behavior.tf" }}
 ---
 
 ## Timeouts
@@ -55,18 +36,7 @@ This resource supports the following [timeouts](https://developer.hashicorp.com/
 | `create`  | 5m      | Time to wait for command execution to complete |
 
 ### Example
-```hcl
-resource "portainer_container_exec" "standalone" {
-  endpoint_id   = 1
-  service_name  = "my-nginx-container"
-  command       = "nginx -v"
-  user          = "root"
-
-  timeouts {
-    create = "10m"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_container_exec/resource-2.tf" }}
 
 ---
 

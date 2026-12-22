@@ -5,13 +5,13 @@
 # GatewayClass. Needs the variables be-setup.sh exports and kubectl pointing at
 # the cluster.
 #
-# Prints the environment ID as TF_VAR_k8s_environment_id; in GitHub Actions it
+# Prints the environment ID as PORTAINER_ACC_K8S_ENV_ID; in GitHub Actions it
 # also goes to $GITHUB_ENV. Locally: eval "$(bash e2e-tests/lib/be-k8s-setup.sh)"
 
 set -euo pipefail
 
 CONTAINER="${BE_CONTAINER:-e2e-portainer-ee}"
-VERSION="${PORTAINER_VERSION:-2.45.4}"
+VERSION="${PORTAINER_VERSION:-2.45.6}"
 NETWORK="${K3D_NETWORK:-k3d-mycluster}"
 GATEWAY_API_VERSION="v1.2.1"
 
@@ -67,14 +67,21 @@ done
 [ -n "${READY}" ] || fail "environment ${ENV_ID} never listed its namespaces"
 
 echo "▶️ Install the Gateway API ${GATEWAY_API_VERSION} CRDs" >&2
-kubectl apply -f "https://github.com/kubernetes-sigs/gateway-api/releases/download/${GATEWAY_API_VERSION}/standard-install.yaml" >/dev/null
+# Downloaded with retries first: GitHub release downloads fail now and then
+# (status 618), and kubectl apply -f <url> does not retry.
+GATEWAY_API_MANIFEST="$(mktemp)"
+curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "${GATEWAY_API_MANIFEST}" \
+  "https://github.com/kubernetes-sigs/gateway-api/releases/download/${GATEWAY_API_VERSION}/standard-install.yaml" ||
+  fail "could not download the Gateway API ${GATEWAY_API_VERSION} CRDs"
+kubectl apply -f "${GATEWAY_API_MANIFEST}" >/dev/null
+rm -f "${GATEWAY_API_MANIFEST}"
 kubectl wait --for=condition=established crd/gatewayclasses.gateway.networking.k8s.io --timeout=60s >/dev/null
 # No controller: the tests only need the objects, not working routing.
 printf 'apiVersion: gateway.networking.k8s.io/v1\nkind: GatewayClass\nmetadata:\n  name: e2e\nspec:\n  controllerName: example.com/e2e\n' |
   kubectl apply -f - >/dev/null
 
-echo "export TF_VAR_k8s_environment_id=${ENV_ID}"
+echo "export PORTAINER_ACC_K8S_ENV_ID=${ENV_ID}"
 if [ -n "${GITHUB_ENV:-}" ]; then
-  echo "TF_VAR_k8s_environment_id=${ENV_ID}" >>"${GITHUB_ENV}"
+  echo "PORTAINER_ACC_K8S_ENV_ID=${ENV_ID}" >>"${GITHUB_ENV}"
 fi
 echo "✅ k3d is environment ${ENV_ID}" >&2

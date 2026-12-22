@@ -14,6 +14,7 @@ func init() {
 		newWebhookExecuteAction,
 		newEdgeStackWebhookAction,
 		newContainerExecAction,
+		newDockerContainerRecreateAction,
 		newDeployAction,
 		newCheckAction,
 		newEndpointServiceUpdateAction,

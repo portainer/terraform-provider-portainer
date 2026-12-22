@@ -435,9 +435,11 @@ func (r *kubernetesPodSecurityRuleResource) Create(ctx context.Context, req reso
 	}
 	k8sfwSetApplied(ctx, k8sfwSchemaOf(ctx, r), &resp.State, data, plan, &resp.Diagnostics)
 	k8sfwMark(ctx, resp.Private, &resp.Diagnostics)
+	kubernetesPodSecurityRuleIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics)
 }
 
 func (r *kubernetesPodSecurityRuleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	kubernetesPodSecurityRuleIdentity.setFromState(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	data, prior := k8sfwData(ctx, req.State, &resp.Diagnostics)
 	fromSDK := k8sfwFromSDK(ctx, req.Private, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
@@ -467,6 +469,7 @@ func (r *kubernetesPodSecurityRuleResource) Update(ctx context.Context, req reso
 	}
 	k8sfwSetApplied(ctx, k8sfwSchemaOf(ctx, r), &resp.State, data, plan, &resp.Diagnostics)
 	k8sfwMark(ctx, resp.Private, &resp.Diagnostics)
+	kubernetesPodSecurityRuleIdentity.setFromState(ctx, resp.State, resp.Identity, &resp.Diagnostics)
 }
 
 // Delete switches the rule off. Portainer has no endpoint to remove a rule -
@@ -492,7 +495,8 @@ func (r *kubernetesPodSecurityRuleResource) Delete(ctx context.Context, req reso
 	}
 }
 
-// ImportState takes the environment ID.
+// ImportState takes the environment ID, or the identity { endpoint_id }.
 func (r *kubernetesPodSecurityRuleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	req.ID = kubernetesPodSecurityRuleIdentity.importID(ctx, req, &resp.Diagnostics)
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }

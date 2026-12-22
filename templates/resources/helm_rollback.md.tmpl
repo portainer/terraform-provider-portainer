@@ -13,14 +13,7 @@ The `portainer_helm_rollback` resource triggers a rollback of a Helm release to 
 
 ## Example Usage
 
-```hcl
-resource "portainer_helm_rollback" "rollback" {
-  endpoint_id  = 1
-  release_name = "my-release"
-  namespace    = "default"
-  revision     = 3
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_helm_rollback/resource.tf" }}
 
 - [Example on GitHub](https://github.com/portainer/terraform-provider-portainer/tree/main/examples/helm_rollback)
 

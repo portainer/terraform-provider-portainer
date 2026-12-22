@@ -28,6 +28,7 @@ type gitopsRepoFileSearchModel struct {
 	Username        types.String `tfsdk:"username"`
 	Password        types.String `tfsdk:"password"`
 	SourceID        types.Int64  `tfsdk:"source_id"`
+	StackID         types.Int64  `tfsdk:"stack_id"`
 	TLSSkipVerify   types.Bool   `tfsdk:"tls_skip_verify"`
 	Keyword         types.String `tfsdk:"keyword"`
 	Include         types.String `tfsdk:"include"`
@@ -65,6 +66,7 @@ func (d *gitopsRepoFileSearchDataSource) Schema(_ context.Context, _ datasource.
 				Optional:    true,
 				Description: "Identifier of a GitOps source to take the credentials from instead of giving them here.",
 			},
+			"stack_id": gitopsDSStackIDAttribute(),
 			"tls_skip_verify": schema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
@@ -112,7 +114,7 @@ func (d *gitopsRepoFileSearchDataSource) Read(ctx context.Context, req datasourc
 	data.DirectoriesOnly = gitopsDSBoolDefault(data.DirectoriesOnly)
 	data.Force = gitopsDSBoolDefault(data.Force)
 
-	payload := gitopsDSRepositoryPayload(data.Repository, data.Reference, data.TLSSkipVerify, data.Username, data.Password, data.SourceID)
+	payload := gitopsDSRepositoryPayload(data.Repository, data.Reference, data.TLSSkipVerify, data.Username, data.Password, data.SourceID, data.StackID)
 	payload["dirOnly"] = data.DirectoriesOnly.ValueBool()
 	if v, ok := gitopsDSString(data.Keyword); ok {
 		payload["keyword"] = v
@@ -132,7 +134,7 @@ func (d *gitopsRepoFileSearchDataSource) Read(ctx context.Context, req datasourc
 		return
 	}
 
-	data.Paths = gitopsDSStringList(gitopsDSSortedStrings(paths))
+	data.Paths = stringListValue(gitopsDSSortedStrings(paths))
 	data.ID = types.StringValue("portainer-gitops-repo-file-search-" + data.Repository.ValueString())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

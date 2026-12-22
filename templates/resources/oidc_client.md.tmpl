@@ -15,35 +15,7 @@ Registers an application or add-on (Grafana, Vault, an internal portal, ...) tha
 
 ## Example Usage
 
-```hcl
-resource "portainer_settings" "this" {
-  oidc_provider {
-    public_url = "https://portainer.example.com"
-  }
-}
-
-resource "portainer_oidc_client" "grafana" {
-  name             = "Grafana"
-  description      = "Dashboards"
-  redirect_uris    = ["https://grafana.example.com/login/generic_oauth"]
-  homepage_url     = "https://grafana.example.com"
-  show_in_launcher = true
-  groups_claim     = true
-
-  team_access_policies = {
-    (portainer_team.ops.id) = 1
-  }
-}
-
-output "grafana_oauth_client_id" {
-  value = portainer_oidc_client.grafana.client_id
-}
-
-output "grafana_oauth_client_secret" {
-  value     = portainer_oidc_client.grafana.client_secret
-  sensitive = true
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_oidc_client/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -63,21 +35,12 @@ Every update sends the whole configuration: arguments removed from it are cleare
 
 OIDC clients can be imported using their numeric ID. The first client secret cannot be imported: Portainer never returns it again, so `client_secret` and `client_secret_id` stay null.
 
-```shell
-terraform import portainer_oidc_client.example 3
-```
+{{ codefile "shell" "examples/resources/portainer_oidc_client/import.sh" }}
 
 ### Import by identity
 
 Terraform 1.12 and later can also import by resource identity: the object's numeric ID as `id` in an `import` block. The ID string above keeps working.
 
-```hcl
-import {
-  to       = portainer_oidc_client.example
-  identity = {
-    id = "3"
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_oidc_client/import-by-identity.tf" }}
 
 The [`portainer_oidc_client` list resource](../list-resources/oidc_client.md) (Terraform 1.14+) finds the clients to import.

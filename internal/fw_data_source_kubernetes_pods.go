@@ -38,12 +38,43 @@ func newKubernetesPodsDataSource() datasource.DataSource {
 				k8sDSField{"start_time", types.StringType, "RFC3339 timestamp at which the kubelet acknowledged the pod, empty while it is pending."},
 			),
 		},
-	}, nil, kubernetesPodsRead)
+	}, kubernetesPodsRead)
 }
 
-func kubernetesPodsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	envID := d.Get("environment_id").(int)
-	namespace := d.Get("namespace").(string)
+type kubernetesPodsDSModel struct {
+	ID            types.String           `tfsdk:"id"`
+	EnvironmentID types.Int64            `tfsdk:"environment_id"`
+	Namespace     types.String           `tfsdk:"namespace"`
+	LabelSelector types.String           `tfsdk:"label_selector"`
+	FieldSelector types.String           `tfsdk:"field_selector"`
+	Pods          []kubernetesPodDSModel `tfsdk:"pods"`
+}
+
+type kubernetesPodDSModel struct {
+	Name           string                          `tfsdk:"name"`
+	Namespace      string                          `tfsdk:"namespace"`
+	NodeName       string                          `tfsdk:"node_name"`
+	Phase          string                          `tfsdk:"phase"`
+	PodIP          string                          `tfsdk:"pod_ip"`
+	HostIP         string                          `tfsdk:"host_ip"`
+	ServiceAccount string                          `tfsdk:"service_account"`
+	Labels         map[string]string               `tfsdk:"labels"`
+	Ready          bool                            `tfsdk:"ready"`
+	RestartCount   int                             `tfsdk:"restart_count"`
+	Containers     []kubernetesPodContainerDSModel `tfsdk:"containers"`
+	StartTime      string                          `tfsdk:"start_time"`
+}
+
+type kubernetesPodContainerDSModel struct {
+	Name         string `tfsdk:"name"`
+	Image        string `tfsdk:"image"`
+	Ready        bool   `tfsdk:"ready"`
+	RestartCount int    `tfsdk:"restart_count"`
+}
+
+func kubernetesPodsRead(ctx context.Context, client *APIClient, m *kubernetesPodsDSModel) error {
+	envID := m.EnvironmentID.ValueInt64()
+	namespace := m.Namespace.ValueString()
 
 	path := fmt.Sprintf("/kubernetes/%d/pods", envID)
 	if namespace != "" {
@@ -79,11 +110,11 @@ func kubernetesPodsRead(ctx context.Context, client *APIClient, d *k8sDSData) er
 		} `json:"items"`
 	}
 
-	if err := doJSON(ctx, client, http.MethodGet, client.Endpoint+path+kubernetesListQueryFW(d, nil), nil, &result); err != nil {
+	if err := doJSON(ctx, client, http.MethodGet, client.Endpoint+path+kubernetesListQuery(m.LabelSelector, m.FieldSelector, nil), nil, &result); err != nil {
 		return fmt.Errorf("failed to list Kubernetes pods: %w", err)
 	}
 
-	pods := make([]map[string]interface{}, len(result.Items))
+	pods := make([]kubernetesPodDSModel, len(result.Items))
 	for i, p := range result.Items {
 		// Readiness and restart counts live in status.containerStatuses, which is
 		// keyed by container name and absent until the kubelet reports in.
@@ -99,46 +130,38 @@ func kubernetesPodsRead(ctx context.Context, client *APIClient, d *k8sDSData) er
 			restarts += cs.RestartCount
 		}
 
-		containers := make([]map[string]interface{}, len(p.Spec.Containers))
+		containers := make([]kubernetesPodContainerDSModel, len(p.Spec.Containers))
 		allReady := len(p.Spec.Containers) > 0
 		for j, c := range p.Spec.Containers {
 			st := states[c.Name]
 			if !st.reported || !st.ready {
 				allReady = false
 			}
-			containers[j] = map[string]interface{}{
-				"name":          c.Name,
-				"image":         c.Image,
-				"ready":         st.ready,
-				"restart_count": st.restartCount,
+			containers[j] = kubernetesPodContainerDSModel{
+				Name:         c.Name,
+				Image:        c.Image,
+				Ready:        st.ready,
+				RestartCount: st.restartCount,
 			}
 		}
 
-		labels := p.Metadata.Labels
-		if labels == nil {
-			labels = map[string]string{}
-		}
-
-		pods[i] = map[string]interface{}{
-			"name":            p.Metadata.Name,
-			"namespace":       p.Metadata.Namespace,
-			"node_name":       p.Spec.NodeName,
-			"phase":           p.Status.Phase,
-			"pod_ip":          p.Status.PodIP,
-			"host_ip":         p.Status.HostIP,
-			"service_account": p.Spec.ServiceAccountName,
-			"labels":          labels,
-			"ready":           allReady,
-			"restart_count":   restarts,
-			"containers":      containers,
-			"start_time":      p.Status.StartTime,
+		pods[i] = kubernetesPodDSModel{
+			Name:           p.Metadata.Name,
+			Namespace:      p.Metadata.Namespace,
+			NodeName:       p.Spec.NodeName,
+			Phase:          p.Status.Phase,
+			PodIP:          p.Status.PodIP,
+			HostIP:         p.Status.HostIP,
+			ServiceAccount: p.Spec.ServiceAccountName,
+			Labels:         k8sDSStringMapOf(p.Metadata.Labels),
+			Ready:          allReady,
+			RestartCount:   restarts,
+			Containers:     containers,
+			StartTime:      p.Status.StartTime,
 		}
 	}
 
-	if err := d.Set("pods", pods); err != nil {
-		return err
-	}
-
-	d.SetID(fmt.Sprintf("%d/%s/pods", envID, namespace))
+	m.Pods = pods
+	m.ID = types.StringValue(fmt.Sprintf("%d/%s/pods", envID, namespace))
 	return nil
 }

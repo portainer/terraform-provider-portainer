@@ -2,19 +2,19 @@
 page_title: "portainer_kubernetes_application Resource - Portainer"
 subcategory: ""
 description: |-
-  The portainer_portainer_kubernetes_application resource allows you to deploy one-off Kubernetes Application workloads into a specified namespace on a Kubernetes environment (endpoint) managed via Portainer.
+  The portainer_kubernetes_application resource allows you to deploy one-off Kubernetes Application workloads into a specified namespace on a Kubernetes environment (endpoint) managed via Portainer.
 ---
 
 # portainer_kubernetes_application (Resource)
 
-The `portainer_portainer_kubernetes_application` resource allows you to deploy one-off Kubernetes `Application` workloads into a specified namespace on a Kubernetes environment (endpoint) managed via Portainer.
+The `portainer_kubernetes_application` resource allows you to deploy one-off Kubernetes `Application` workloads into a specified namespace on a Kubernetes environment (endpoint) managed via Portainer.
 
 ---
 
 ## Example Usage
 ### Create Kubernetes Application from YAML
 ```hcl
-resource "portainer_portainer_kubernetes_application" "example" {
+resource "portainer_kubernetes_application" "example" {
   endpoint_id = 4
   namespace   = "default"
   manifest    = file("${path.module}/application.yaml")
@@ -71,7 +71,7 @@ terraform destroy
 
 ### Timeouts
 
-`portainer_portainer_kubernetes_application` provides the following [Timeouts](https://developer.hashicorp.com/terraform/language/resources/syntax#operation-timeouts) configuration options:
+`portainer_kubernetes_application` provides the following [Timeouts](https://developer.hashicorp.com/terraform/language/resources/syntax#operation-timeouts) configuration options:
 
 | Operation | Default  | Description                              |
 |-----------|----------|------------------------------------------|
@@ -82,7 +82,7 @@ terraform destroy
 #### Example
 
 ```hcl
-resource "portainer_portainer_kubernetes_application" "example" {
+resource "portainer_kubernetes_application" "example" {
   endpoint_id = 4
   namespace   = "default"
   manifest    = file("${path.module}/application.yaml")
@@ -113,7 +113,7 @@ Terraform 1.12 and later can also import by resource identity: `endpoint_id`, `n
 
 ```hcl
 import {
-  to       = portainer_kubernetes_application.example
+  to = portainer_kubernetes_application.example
   identity = {
     endpoint_id = 1
     namespace   = "default"

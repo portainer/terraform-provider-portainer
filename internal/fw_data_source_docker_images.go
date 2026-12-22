@@ -11,11 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var newDockerImagesDataSource = dkNewDataSource(&dkDataSourceDef{
-	typeSuffix: "_docker_images",
-	schema:     dsDockerImagesSchema,
-	read:       dsDockerImagesRead,
-})
+var newDockerImagesDataSource = newModelDataSource("docker_images", dsDockerImagesSchema, dsDockerImagesRead)
 
 func dsDockerImagesSchema(_ context.Context) schema.Schema {
 	return schema.Schema{
@@ -30,9 +26,31 @@ func dsDockerImagesSchema(_ context.Context) schema.Schema {
 	}
 }
 
-func dsDockerImagesRead(ctx context.Context, d *dkBag, client *APIClient) error {
-	envID := dkInt(d, "environment_id")
-	withUsage := dkBool(d, "with_usage")
+type dsDockerImagesModel struct {
+	ID            types.String          `tfsdk:"id"`
+	EnvironmentID types.Int64           `tfsdk:"environment_id"`
+	Images        []dsDockerImagesEntry `tfsdk:"images"`
+	TotalSize     types.Int64           `tfsdk:"total_size"`
+	UnusedCount   types.Int64           `tfsdk:"unused_count"`
+	WithUsage     types.Bool            `tfsdk:"with_usage"`
+}
+
+type dsDockerImagesEntry struct {
+	Created  int      `tfsdk:"created"`
+	ID       string   `tfsdk:"id"`
+	NodeName string   `tfsdk:"node_name"`
+	Size     int      `tfsdk:"size"`
+	Tags     []string `tfsdk:"tags"`
+	Used     bool     `tfsdk:"used"`
+}
+
+func dsDockerImagesRead(ctx context.Context, client *APIClient, m *dsDockerImagesModel) error {
+	envID := m.EnvironmentID.ValueInt64()
+	// Optional and computed: stored as false when the configuration leaves it out.
+	if m.WithUsage.IsNull() {
+		m.WithUsage = types.BoolValue(false)
+	}
+	withUsage := m.WithUsage.ValueBool()
 
 	target := fmt.Sprintf("%s/docker/%d/images", client.Endpoint, envID)
 	if withUsage {
@@ -51,7 +69,7 @@ func dsDockerImagesRead(ctx context.Context, d *dkBag, client *APIClient) error 
 		return fmt.Errorf("failed to list the images of environment %d: %w", envID, err)
 	}
 
-	images := make([]map[string]interface{}, len(list))
+	images := make([]dsDockerImagesEntry, len(list))
 	totalSize, unused := 0, 0
 	for i, img := range list {
 		tags := img.Tags
@@ -62,18 +80,15 @@ func dsDockerImagesRead(ctx context.Context, d *dkBag, client *APIClient) error 
 		if withUsage && !img.Used {
 			unused++
 		}
-		images[i] = map[string]interface{}{
-			"id": img.ID, "tags": tags, "size": img.Size,
-			"created": img.Created, "node_name": img.NodeName, "used": img.Used,
+		images[i] = dsDockerImagesEntry{
+			ID: img.ID, Tags: tags, Size: img.Size,
+			Created: img.Created, NodeName: img.NodeName, Used: img.Used,
 		}
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"images": images, "total_size": totalSize, "unused_count": unused,
-	}); err != nil {
-		return err
-	}
-
-	d.SetID(strconv.Itoa(envID) + "/images")
+	m.Images = images
+	m.TotalSize = types.Int64Value(int64(totalSize))
+	m.UnusedCount = types.Int64Value(int64(unused))
+	m.ID = idValue(strconv.FormatInt(envID, 10) + "/images")
 	return nil
 }

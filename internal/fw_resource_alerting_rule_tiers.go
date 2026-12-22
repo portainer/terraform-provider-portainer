@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -26,6 +25,7 @@ var (
 	_ resource.Resource                = (*alertingRuleTiersResource)(nil)
 	_ resource.ResourceWithConfigure   = (*alertingRuleTiersResource)(nil)
 	_ resource.ResourceWithImportState = (*alertingRuleTiersResource)(nil)
+	_ resource.ResourceWithIdentity    = (*alertingRuleTiersResource)(nil)
 )
 
 // alertingRuleTiersResource configures the multi-severity tiers of an
@@ -37,7 +37,10 @@ var (
 // a block on portainer_alerting_rule.
 func newAlertingRuleTiersResource() resource.Resource { return &alertingRuleTiersResource{} }
 
-type alertingRuleTiersResource struct{ client *APIClient }
+type alertingRuleTiersResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type alertingRuleTiersModel struct {
 	ID                types.String `tfsdk:"id"`
@@ -145,6 +148,7 @@ func (r *alertingRuleTiersResource) Configure(_ context.Context, req resource.Co
 }
 
 func (r *alertingRuleTiersResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan alertingRuleTiersModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -154,6 +158,7 @@ func (r *alertingRuleTiersResource) Create(ctx context.Context, req resource.Cre
 }
 
 func (r *alertingRuleTiersResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var plan alertingRuleTiersModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -275,6 +280,7 @@ func (r *alertingRuleTiersResource) readInto(ctx context.Context, m *alertingRul
 }
 
 func (r *alertingRuleTiersResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var state alertingRuleTiersModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -299,5 +305,5 @@ func (r *alertingRuleTiersResource) Delete(_ context.Context, _ resource.DeleteR
 }
 
 func (r *alertingRuleTiersResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 }

@@ -24,31 +24,11 @@ Portainer installs d2k instances in batches; this resource manages exactly one i
 
 ## Example Usage
 
-```hcl
-resource "portainer_d2k_environment" "team_a" {
-  parent_environment_id = portainer_environment.k8s_edge.id
-  name                  = "team-a"
-  environment_name      = "Team A (D2K)"
-  swarm_mode            = false
-  group_id              = portainer_endpoint_group.teams.id
-  tag_ids               = [portainer_tag.d2k.id]
-}
-
-resource "portainer_docker_network" "team_a" {
-  endpoint_id = portainer_d2k_environment.team_a.environment_id
-  name        = "team-a-net"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_d2k_environment/resource.tf" }}
 
 Several instances on the same cluster:
 
-```hcl
-resource "portainer_d2k_environment" "teams" {
-  for_each              = toset(["team-a", "team-b"])
-  parent_environment_id = var.kubernetes_environment_id
-  name                  = each.key
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_d2k_environment/resource-2.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -63,8 +43,14 @@ An instance that Portainer fails to install fails the apply with the reason Port
 
 ## Import
 
-```bash
-terraform import portainer_d2k_environment.team_a 12
-```
+{{ codefile "bash" "examples/resources/portainer_d2k_environment/import.sh" }}
 
 The import ID is the ID of the D2K environment. `name` is read back from the namespace.
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the environment ID as `id` in an `import` block. The ID string above keeps working.
+
+{{ codefile "hcl" "examples/resources/portainer_d2k_environment/import-by-identity.tf" }}
+
+`terraform query` (Terraform 1.14+) with the [`portainer_d2k_environment` list resource](../list-resources/d2k_environment.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

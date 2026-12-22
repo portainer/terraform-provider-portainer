@@ -23,11 +23,15 @@ var (
 	_ resource.Resource                = (*addonResource)(nil)
 	_ resource.ResourceWithConfigure   = (*addonResource)(nil)
 	_ resource.ResourceWithImportState = (*addonResource)(nil)
+	_ resource.ResourceWithIdentity    = (*addonResource)(nil)
 )
 
 func newAddonResource() resource.Resource { return &addonResource{} }
 
-type addonResource struct{ client *APIClient }
+type addonResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type addonResourceModel struct {
 	ID                     types.String `tfsdk:"id"`
@@ -150,10 +154,12 @@ func (r *addonResource) Configure(_ context.Context, req resource.ConfigureReque
 // POST /addons/{id} both installs and upgrades, so create and update run the
 // same call.
 func (r *addonResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	r.install(ctx, req.Plan, nil, &resp.State, resp.Private, &resp.Diagnostics)
 }
 
 func (r *addonResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var prior addonResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
 	if resp.Diagnostics.HasError() {
@@ -369,6 +375,7 @@ func addonFillUnknown(m *addonResourceModel) {
 }
 
 func (r *addonResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	var m addonResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
 	if resp.Diagnostics.HasError() {
@@ -416,7 +423,7 @@ func (r *addonResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 }
 
 func (r *addonResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 	// The destroy flags are never read back; start them at their defaults so
 	// an imported addon plans no change for them.
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("force_uninstall"), false)...)

@@ -120,7 +120,7 @@ Terraform 1.12 and later can also import by resource identity: the environment I
 
 ```hcl
 import {
-  to       = portainer_docker_plugin.example
+  to = portainer_docker_plugin.example
   identity = {
     endpoint_id = 1
     name        = "rclone"

@@ -13,66 +13,23 @@ The `portainer_policy` resource manages Fleet Governance Policies in Portainer 2
 
 ### Create a Kubernetes RBAC policy
 
-```hcl
-resource "portainer_policy" "k8s_rbac" {
-  name               = "Production RBAC"
-  environment_type   = "kubernetes"
-  policy_type        = "rbac-k8s"
-  environment_groups = [1, 2]
-  allow_override     = false
-
-  data = jsonencode({
-    roles = ["viewer"]
-  })
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_policy/resource.tf" }}
 
 ### Create a Docker security policy
 
-```hcl
-resource "portainer_policy" "docker_security" {
-  name               = "Docker Security Baseline"
-  environment_type   = "docker"
-  policy_type        = "security-docker"
-  environment_groups = [3]
-  allow_override     = true
-
-  data = jsonencode({
-    disablePrivilegedMode = true
-  })
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_policy/resource-create-a-docker-security-policy.tf" }}
 
 ### Create a Kubernetes vulnerability scanning policy
 
 Requires Portainer Business Edition 3.0 or later. Deploys trivy-operator to every Kubernetes environment of the attached groups, which scans the images of running workloads on a schedule.
 
-```hcl
-resource "portainer_policy" "vulnerability_scanning" {
-  name               = "Image scanning"
-  environment_type   = "kubernetes"
-  policy_type        = "vulnerability-scanning-k8s"
-  environment_groups = [2]
-
-  # Copy of an existing policy's data, e.g. from data.portainer_policy.
-  data = var.vulnerability_scanning_data
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_policy/resource-create-a-kubernetes-vulnerability-scanning-polic.tf" }}
 
 ### Create a Kubernetes automatic namespace provisioning policy
 
 Requires Portainer Business Edition 3.0 or later (and Edge Agent 3.0 or later on the environments). Gives each eligible user a personal namespace named after a pattern containing `{{ "{{" }}user_id{{ "}}" }}`, with a namespace-scoped role inside it.
 
-```hcl
-resource "portainer_policy" "user_namespaces" {
-  name               = "Personal namespaces"
-  environment_type   = "kubernetes"
-  policy_type        = "automatic-namespace-provisioning-k8s"
-  environment_groups = [2]
-
-  data = var.namespace_provisioning_data
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_policy/resource-create-a-kubernetes-automatic-namespace-provisio.tf" }}
 
 The structure of `data` for these two types is not part of Portainer's published API specification. Create the policy once in the Portainer UI and read its `data` with the `portainer_policy` data source to get the exact keys, then manage it with this resource (or import the UI-created policy).
 
@@ -88,11 +45,17 @@ The structure of `data` for these two types is not part of Portainer's published
 
 Policies can be imported using their numeric ID:
 
-```shell
-terraform import portainer_policy.example 42
-```
+{{ codefile "shell" "examples/resources/portainer_policy/import.sh" }}
 
 Portainer does not return the configured `environment_type`, only the environment types the policy type applies
 to. The import sets `environment_type` when that is a single type (the Kubernetes policy types); for the Docker
 policy types (`docker`, `podman`, `swarm`) it stays unset, and the next plan sets it from the configuration
 (an in-place update).
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the numeric ID as `id` in an `import` block. The ID string above keeps working.
+
+{{ codefile "hcl" "examples/resources/portainer_policy/import-by-identity.tf" }}
+
+`terraform query` (Terraform 1.14+) with the [`portainer_policy` list resource](../list-resources/policy.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

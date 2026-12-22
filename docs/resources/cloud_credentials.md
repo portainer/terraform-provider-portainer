@@ -16,14 +16,14 @@ The `portainer_cloud_credentials` resource allows you to provision cloud credent
 
 ```hcl
 resource "portainer_cloud_credentials" "example" {
-  name     = "example-aws-creds"
+  name           = "example-aws-creds"
   cloud_provider = "aws"
 
-  credentials = jsonencode({
+  credentials = {
     accessKeyId     = "your-access-key"
     secretAccessKey = "your-secret-key"
     region          = "eu-central-1"
-  })
+  }
 }
 ```
 ## Lifecycle & Behavior
@@ -51,7 +51,7 @@ terraform apply
 ### Required
 
 - `cloud_provider` (String) Cloud provider name (e.g., aws, gcp, digitalocean)
-- `credentials` (Map of String, Sensitive) JSON-encoded credentials for the provider
+- `credentials` (Map of String, Sensitive) Provider-specific credentials as a map of key to string value, e.g. accessKeyId and secretAccessKey for AWS.
 - `name` (String) Human-readable name of the credentials
 
 ### Read-Only
@@ -61,7 +61,7 @@ terraform apply
 ## Notes on Arguments and Attributes
 
 - `cloud_provider`: Provider name (`aws`, `digitalocean`, `civo`, `gcp`, etc.)
-- `credentials`: JSON-encoded credentials payload (use `jsonencode({ ... })`)
+- `credentials`: Map of provider-specific credential keys and values (all values are strings)
 - `id`: ID of the created cloud credentials.
 
 ## Import
@@ -71,3 +71,18 @@ Cloud credentials can be imported using their numeric ID:
 ```shell
 terraform import portainer_cloud_credentials.example 18
 ```
+
+### Import by identity
+
+Terraform 1.12 and later can also import by resource identity: the numeric ID as `id` in an `import` block. The ID string above keeps working.
+
+```hcl
+import {
+  to = portainer_cloud_credentials.example
+  identity = {
+    id = "18"
+  }
+}
+```
+
+`terraform query` (Terraform 1.14+) with the [`portainer_cloud_credentials` list resource](../list-resources/cloud_credentials.md) finds the objects to import and can generate the `import` blocks (`terraform query -generate-config-out=generated.tf`). The identity is stored in the state from v3.2.0 on; state written by earlier versions gets it on the next refresh, without a plan change. OpenTofu supports neither resource identity nor list resources; it keeps importing by ID.

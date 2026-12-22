@@ -14,35 +14,10 @@ This is a settings-style resource: `terraform apply` creates or updates the sett
 ## Example Usage
 
 ### Enable internal alerting with a Slack notification channel
-```hcl
-resource "portainer_alerting_settings" "main" {
-  enabled       = true
-  name          = "Internal AlertManager"
-  portainer_url = "https://portainer.example.com"
-
-  notification_channels {
-    channel_id = 1
-    name       = "ops-slack"
-    type       = "slack"
-    enabled    = true
-
-    config = {
-      webhookURL = "https://hooks.slack.com/services/T00/B00/xxx"
-      channel    = "#alerts"
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_alerting_settings/resource.tf" }}
 
 ### Enable external AlertManager
-```hcl
-resource "portainer_alerting_settings" "external" {
-  enabled       = true
-  name          = "External AlertManager"
-  url           = "http://alertmanager.monitoring.svc:9093"
-  portainer_url = "https://portainer.example.com"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_alerting_settings/resource-enable-external-alertmanager.tf" }}
 
 ## Lifecycle & Behavior
 - **Create/Update**: Sends `PUT /observability/alerting/settings` with the provided configuration.
@@ -58,6 +33,4 @@ resource "portainer_alerting_settings" "external" {
 
 ## Import
 Alerting settings can be imported using the settings ID:
-```bash
-terraform import portainer_alerting_settings.main <settings-id>
-```
+{{ codefile "bash" "examples/resources/portainer_alerting_settings/import.sh" }}

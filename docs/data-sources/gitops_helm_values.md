@@ -42,6 +42,7 @@ output "merged_values" {
 
 - `password` (String, Sensitive) Password or token to authenticate with. Stored in state as a sensitive value.
 - `source_id` (Number) Identifier of a GitOps source to take the credentials from instead of giving them here.
+- `stack_id` (Number) Identifier of a Git-backed stack (`portainer_stack`) whose stored Git credentials Portainer uses, so they need not be given here. Business Edition 2.45 or later.
 - `tls_skip_verify` (Boolean) Whether to skip verification of the git server's TLS certificate.
 - `username` (String) Username to authenticate to the repository with. Leave unset for a public repository or when `source_id` supplies the credentials.
 

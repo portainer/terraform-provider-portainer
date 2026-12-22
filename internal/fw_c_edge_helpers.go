@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"sort"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -50,16 +49,6 @@ func edgeIntListFromAPI(prior types.List, v []int) types.List {
 		return types.ListNull(types.Int64Type)
 	}
 	return int64ListValue(v)
-}
-
-// edgeStringList builds a list(string); nil gives an empty list, as SDKv2
-// stored a computed list.
-func edgeStringList(values []string) types.List {
-	elems := make([]attr.Value, 0, len(values))
-	for _, v := range values {
-		elems = append(elems, types.StringValue(v))
-	}
-	return types.ListValueMust(types.StringType, elems)
 }
 
 // edgeObjectList builds a computed list(object) of the given attribute
@@ -223,6 +212,32 @@ func (edgeOptionalZeroString) PlanModifyString(_ context.Context, req planmodifi
 	}
 }
 
+// edgeChartVersionPlan keeps the chart version Portainer recorded while the
+// configuration leaves chart_version out. Portainer 2.45.6 and 3.2 resolve an
+// empty version to the exact latest one and record it; planning it unknown
+// (edgeOptionalZeroString) then showed a change on every plan. Keeping it
+// also makes an update redeploy the version the stack runs, not a newer one.
+type edgeChartVersionPlan struct{}
+
+func (edgeChartVersionPlan) Description(context.Context) string {
+	return "Keeps the chart version Portainer recorded while the configuration leaves it out."
+}
+
+func (m edgeChartVersionPlan) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (edgeChartVersionPlan) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if !req.ConfigValue.IsNull() {
+		return
+	}
+	if req.State.Raw.IsNull() || req.StateValue.IsUnknown() {
+		resp.PlanValue = types.StringUnknown()
+		return
+	}
+	resp.PlanValue = req.StateValue
+}
+
 type edgeOptionalZeroInt64 struct{}
 
 func (edgeOptionalZeroInt64) Description(context.Context) string {
@@ -294,12 +309,4 @@ type edgeDataSourceBase struct{ client *APIClient }
 
 func (d *edgeDataSourceBase) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	d.client = configuredClient(req.ProviderData, &resp.Diagnostics)
-}
-
-// edgeSortedStrings returns a sorted copy, so the output is stable between
-// two plans.
-func edgeSortedStrings(values []string) []string {
-	out := append([]string(nil), values...)
-	sort.Strings(out)
-	return out
 }

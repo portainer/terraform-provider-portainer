@@ -14,7 +14,7 @@ The `portainer_kubernetes_service_account` resource allows you to deploy one-off
 ## Example Usage
 ### Create Kubernetes Service account from YAML
 ```hcl
-resource "portainer_kubernetes_service_account" "example" {
+resource "portainer_kubernetes_serviceaccounts" "example" {
   endpoint_id = 4
   namespace   = "default"
   manifest    = file("${path.module}/serviceaccount.yaml")
@@ -72,7 +72,7 @@ Terraform 1.12 and later can also import by resource identity: `endpoint_id`, `n
 
 ```hcl
 import {
-  to       = portainer_kubernetes_serviceaccounts.example
+  to = portainer_kubernetes_serviceaccounts.example
   identity = {
     endpoint_id = 1
     namespace   = "default"

@@ -94,5 +94,4 @@
 /observability/alerting/settings/{id}    # read by ID; portainer_alerting_settings uses the singleton /observability/alerting/settings
 /gitops/sources/{id}/credential     # needs an add-on instance token and X-On-Behalf-Of; an API key gets 401
 /gitops/workflows/{id}/deployments/{deploymentId}/files # raw file contents; portainer_gitops_repo_file reads files from the repository
-/kubernetes/{id}/gateways           # cluster-wide list; the gateway resource reads its namespace's list
 /kubernetes/{id}/namespaces/{namespace}/gateways/count # UI counter

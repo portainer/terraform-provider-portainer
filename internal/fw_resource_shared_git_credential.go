@@ -26,11 +26,15 @@ var (
 	_ resource.Resource                = (*sharedGitCredentialResource)(nil)
 	_ resource.ResourceWithConfigure   = (*sharedGitCredentialResource)(nil)
 	_ resource.ResourceWithImportState = (*sharedGitCredentialResource)(nil)
+	_ resource.ResourceWithIdentity    = (*sharedGitCredentialResource)(nil)
 )
 
 func newSharedGitCredentialResource() resource.Resource { return &sharedGitCredentialResource{} }
 
-type sharedGitCredentialResource struct{ client *APIClient }
+type sharedGitCredentialResource struct {
+	fwIDIdentity
+	client *APIClient
+}
 
 type sharedGitCredentialResourceModel struct {
 	ID                types.String `tfsdk:"id"`
@@ -40,6 +44,7 @@ type sharedGitCredentialResourceModel struct {
 	AuthorizationType types.Int64  `tfsdk:"authorization_type"`
 	UserID            types.Int64  `tfsdk:"user_id"`
 	URLPattern        types.String `tfsdk:"url_pattern"`
+	GitProvider       types.Int64  `tfsdk:"git_provider"`
 	// importedPattern is the urlPattern the last read returned, for the
 	// first Read after an import.
 	importedPattern string `tfsdk:"-"`
@@ -94,6 +99,13 @@ func (r *sharedGitCredentialResource) Schema(_ context.Context, _ resource.Schem
 					"Business Edition 2.45 or later, and required by Business Edition 3.1 and later. Left out, it is not sent and Portainer keeps its current value.",
 				Validators: []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
+			"git_provider": schema.Int64Attribute{
+				Optional: true,
+				Description: "Git hosting provider the credential is for: 0 = custom, 1 = GitHub, 2 = GitLab, 3 = Bitbucket Cloud, " +
+					"4 = Bitbucket Data Center, 5 = Azure DevOps, 6 = Gitea/Forgejo. Business Edition 2.45 or later. " +
+					"Left out, it is not sent and not read back.",
+				Validators: []validator.Int64{int64validator.Between(0, 6)},
+			},
 			"user_id": schema.Int64Attribute{
 				Computed:      true,
 				Description:   "User ID of the credential owner",
@@ -119,6 +131,10 @@ func sharedGitCredentialPayload(m sharedGitCredentialResourceModel) map[string]i
 	if !m.URLPattern.IsNull() && !m.URLPattern.IsUnknown() {
 		payload["urlPattern"] = m.URLPattern.ValueString()
 	}
+	// provider likewise, only when configured.
+	if !m.GitProvider.IsNull() && !m.GitProvider.IsUnknown() {
+		payload["provider"] = int(m.GitProvider.ValueInt64())
+	}
 	return payload
 }
 
@@ -128,6 +144,15 @@ func sharedGitCredentialCheckPattern(planned types.String, m sharedGitCredential
 	if !planned.IsNull() && !m.URLPattern.Equal(planned) {
 		diags.AddError("Failed to apply url_pattern", fmt.Sprintf("Portainer did not store url_pattern %q for shared git credential %s; it requires %s",
 			planned.ValueString(), m.ID.ValueString(), requiresBE245))
+	}
+}
+
+// sharedGitCredentialCheckProvider reports a configured git_provider that the
+// server did not store: Community Edition and older releases ignore it.
+func sharedGitCredentialCheckProvider(planned types.Int64, m sharedGitCredentialResourceModel, diags *diag.Diagnostics) {
+	if !planned.IsNull() && !m.GitProvider.Equal(planned) {
+		diags.AddError("Failed to apply git_provider", fmt.Sprintf("Portainer stored git provider %s instead of %d for shared git credential %s; it requires %s",
+			m.GitProvider, planned.ValueInt64(), m.ID.ValueString(), requiresBE245))
 	}
 }
 
@@ -150,6 +175,7 @@ func (r *sharedGitCredentialResource) Create(ctx context.Context, req resource.C
 		return
 	}
 
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 	var result struct {
 		GitCredential struct {
 			ID int `json:"id"`
@@ -162,13 +188,14 @@ func (r *sharedGitCredentialResource) Create(ctx context.Context, req resource.C
 
 	plan.ID = types.StringValue(strconv.Itoa(result.GitCredential.ID))
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), plan.ID)...)
-	planned := plan.URLPattern
+	planned, plannedProvider := plan.URLPattern, plan.GitProvider
 	r.read(ctx, &plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	sharedGitCredentialCheckPattern(planned, plan, &resp.Diagnostics)
+	sharedGitCredentialCheckProvider(plannedProvider, plan, &resp.Diagnostics)
 }
 
 // read refreshes m from Portainer; false when the credential is gone.
@@ -176,6 +203,7 @@ func (r *sharedGitCredentialResource) read(ctx context.Context, m *sharedGitCred
 	var result struct {
 		gitCredentialAPI
 		URLPattern string `json:"urlPattern"`
+		Provider   int    `json:"provider"`
 	}
 	if err := doJSON(ctx, r.client, http.MethodGet, fmt.Sprintf("%s/cloud/gitcredentials/%s", r.client.Endpoint, m.ID.ValueString()), nil, &result); err != nil {
 		if isAPINotFound(err) {
@@ -192,6 +220,9 @@ func (r *sharedGitCredentialResource) read(ctx context.Context, m *sharedGitCred
 	if !m.URLPattern.IsNull() {
 		m.URLPattern = types.StringValue(result.URLPattern)
 	}
+	if !m.GitProvider.IsNull() {
+		m.GitProvider = types.Int64Value(int64(result.Provider))
+	}
 	m.importedPattern = result.URLPattern
 	return true
 }
@@ -204,6 +235,7 @@ const sharedGitCredentialImportedKey = "imported"
 func (r *sharedGitCredentialResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state sharedGitCredentialResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	fwSetIDIdentity(ctx, req.State, resp.Identity, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -230,13 +262,14 @@ func (r *sharedGitCredentialResource) Update(ctx context.Context, req resource.U
 		return
 	}
 	plan.ID = state.ID
+	defer func() { fwSetIDIdentity(ctx, resp.State, resp.Identity, &resp.Diagnostics) }()
 
 	if err := doJSON(ctx, r.client, http.MethodPut, fmt.Sprintf("%s/cloud/gitcredentials/%s", r.client.Endpoint, plan.ID.ValueString()), sharedGitCredentialPayload(plan), nil); err != nil {
 		resp.Diagnostics.AddError("Failed to update shared git credential", fmt.Errorf("failed to update shared git credential: %w", sharedGitCredentialExplain(err, plan)).Error())
 		return
 	}
 
-	planned := plan.URLPattern
+	planned, plannedProvider := plan.URLPattern, plan.GitProvider
 	if !r.read(ctx, &plan, &resp.Diagnostics) {
 		if !resp.Diagnostics.HasError() {
 			resp.State.RemoveResource(ctx)
@@ -245,6 +278,7 @@ func (r *sharedGitCredentialResource) Update(ctx context.Context, req resource.U
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	sharedGitCredentialCheckPattern(planned, plan, &resp.Diagnostics)
+	sharedGitCredentialCheckProvider(plannedProvider, plan, &resp.Diagnostics)
 }
 
 func (r *sharedGitCredentialResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -259,6 +293,6 @@ func (r *sharedGitCredentialResource) Delete(ctx context.Context, req resource.D
 }
 
 func (r *sharedGitCredentialResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	fwImportIDOrIdentity(ctx, req, resp)
 	resp.Diagnostics.Append(resp.Private.SetKey(ctx, sharedGitCredentialImportedKey, []byte(`true`))...)
 }

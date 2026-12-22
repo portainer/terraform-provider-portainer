@@ -29,44 +29,48 @@ func newKubernetesCronJobsDataSource() datasource.DataSource {
 				k8sDSField{"is_system", types.BoolType, "Whether this is one of Kubernetes' own system cron jobs."},
 			),
 		},
-	}, map[string]interface{}{"include_system": false}, kubernetesCronJobsRead)
+	}, kubernetesCronJobsRead)
 }
 
-func kubernetesCronJobsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
-	includeSystem := d.Get("include_system").(bool)
+type kubernetesCronJobsDSModel struct {
+	ID            types.String               `tfsdk:"id"`
+	EndpointID    types.Int64                `tfsdk:"endpoint_id"`
+	IncludeSystem types.Bool                 `tfsdk:"include_system"`
+	CronJobs      []kubernetesCronJobDSEntry `tfsdk:"cron_jobs"`
+}
 
-	var jobs []struct {
-		ID        string `json:"Id"`
-		Name      string `json:"Name"`
-		Namespace string `json:"Namespace"`
-		Schedule  string `json:"Schedule"`
-		Timezone  string `json:"Timezone"`
-		Suspend   bool   `json:"Suspend"`
-		Command   string `json:"Command"`
-		IsSystem  bool   `json:"IsSystem"`
-	}
+type kubernetesCronJobDSEntry struct {
+	ID        string `json:"Id" tfsdk:"id"`
+	Name      string `json:"Name" tfsdk:"name"`
+	Namespace string `json:"Namespace" tfsdk:"namespace"`
+	Schedule  string `json:"Schedule" tfsdk:"schedule"`
+	Timezone  string `json:"Timezone" tfsdk:"timezone"`
+	Suspend   bool   `json:"Suspend" tfsdk:"suspend"`
+	Command   string `json:"Command" tfsdk:"command"`
+	IsSystem  bool   `json:"IsSystem" tfsdk:"is_system"`
+}
+
+func kubernetesCronJobsRead(ctx context.Context, client *APIClient, m *kubernetesCronJobsDSModel) error {
+	k8sDSDefaultFalse(&m.IncludeSystem)
+	endpointID := m.EndpointID.ValueInt64()
+	includeSystem := m.IncludeSystem.ValueBool()
+
+	var jobs []kubernetesCronJobDSEntry
 	listURL := fmt.Sprintf("%s/kubernetes/%d/cron_jobs", client.Endpoint, endpointID)
 	if err := doJSON(ctx, client, http.MethodGet, listURL, nil, &jobs); err != nil {
 		return fmt.Errorf("failed to list the cron jobs of environment %d: %w", endpointID, err)
 	}
 
-	entries := make([]interface{}, 0, len(jobs))
+	entries := make([]kubernetesCronJobDSEntry, 0, len(jobs))
 	for _, job := range jobs {
 		if job.IsSystem && !includeSystem {
 			continue
 		}
-		entries = append(entries, map[string]interface{}{
-			"id": job.ID, "name": job.Name, "namespace": job.Namespace,
-			"schedule": job.Schedule, "timezone": job.Timezone,
-			"suspend": job.Suspend, "command": job.Command, "is_system": job.IsSystem,
-		})
+		entries = append(entries, job)
 	}
 
-	if err := d.SetFields(map[string]interface{}{"cron_jobs": entries}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-cron-jobs-%d", endpointID))
+	m.CronJobs = entries
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-cron-jobs-%d", endpointID))
 	return nil
 }
 
@@ -87,46 +91,47 @@ func newKubernetesEndpointsDataSource() datasource.DataSource {
 				)}, "Ports the endpoints expose."},
 			),
 		},
-	}, nil, kubernetesEndpointsRead)
+	}, kubernetesEndpointsRead)
 }
 
-func kubernetesEndpointsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
+type kubernetesEndpointsDSModel struct {
+	ID         types.String                `tfsdk:"id"`
+	EndpointID types.Int64                 `tfsdk:"endpoint_id"`
+	Endpoints  []kubernetesEndpointDSEntry `tfsdk:"endpoints"`
+}
 
-	var endpoints []struct {
-		UID       string   `json:"uid"`
-		Name      string   `json:"name"`
-		Namespace string   `json:"namespace"`
-		Addresses []string `json:"addresses"`
-		Ports     []struct {
-			Name     string `json:"name"`
-			Port     int    `json:"port"`
-			Protocol string `json:"protocol"`
-		} `json:"ports"`
-	}
+type kubernetesEndpointDSEntry struct {
+	UID       string                          `json:"uid" tfsdk:"uid"`
+	Name      string                          `json:"name" tfsdk:"name"`
+	Namespace string                          `json:"namespace" tfsdk:"namespace"`
+	Addresses []string                        `json:"addresses" tfsdk:"addresses"`
+	Ports     []kubernetesEndpointPortDSEntry `json:"ports" tfsdk:"ports"`
+}
+
+type kubernetesEndpointPortDSEntry struct {
+	Name     string `json:"name" tfsdk:"name"`
+	Port     int    `json:"port" tfsdk:"port"`
+	Protocol string `json:"protocol" tfsdk:"protocol"`
+}
+
+func kubernetesEndpointsRead(ctx context.Context, client *APIClient, m *kubernetesEndpointsDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+
+	var endpoints []kubernetesEndpointDSEntry
 	listURL := fmt.Sprintf("%s/kubernetes/%d/endpoints", client.Endpoint, endpointID)
 	if err := doJSON(ctx, client, http.MethodGet, listURL, nil, &endpoints); err != nil {
 		return fmt.Errorf("failed to list the Kubernetes endpoints of environment %d: %w", endpointID, err)
 	}
 
-	entries := make([]interface{}, 0, len(endpoints))
+	entries := make([]kubernetesEndpointDSEntry, 0, len(endpoints))
 	for _, endpoint := range endpoints {
-		ports := make([]interface{}, 0, len(endpoint.Ports))
-		for _, port := range endpoint.Ports {
-			ports = append(ports, map[string]interface{}{
-				"name": port.Name, "port": port.Port, "protocol": port.Protocol,
-			})
-		}
-		entries = append(entries, map[string]interface{}{
-			"uid": endpoint.UID, "name": endpoint.Name, "namespace": endpoint.Namespace,
-			"addresses": endpoint.Addresses, "ports": ports,
-		})
+		endpoint.Addresses = k8sDSList(endpoint.Addresses)
+		endpoint.Ports = k8sDSList(endpoint.Ports)
+		entries = append(entries, endpoint)
 	}
 
-	if err := d.SetFields(map[string]interface{}{"endpoints": entries}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-endpoints-%d", endpointID))
+	m.Endpoints = entries
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-endpoints-%d", endpointID))
 	return nil
 }
 
@@ -145,13 +150,27 @@ func newKubernetesServiceAccountDataSource() datasource.DataSource {
 			"annotations":                     k8sDSComputedStringMap("Annotations on the service account."),
 			"creation_date":                   k8sDSComputedString("When the service account was created."),
 		},
-	}, nil, kubernetesServiceAccountRead)
+	}, kubernetesServiceAccountRead)
 }
 
-func kubernetesServiceAccountRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
-	namespace := d.Get("namespace").(string)
-	name := d.Get("name").(string)
+type kubernetesServiceAccountDSModel struct {
+	ID                           types.String      `tfsdk:"id"`
+	EndpointID                   types.Int64       `tfsdk:"endpoint_id"`
+	Namespace                    types.String      `tfsdk:"namespace"`
+	Name                         types.String      `tfsdk:"name"`
+	UID                          types.String      `tfsdk:"uid"`
+	IsSystem                     types.Bool        `tfsdk:"is_system"`
+	AutomountServiceAccountToken types.Bool        `tfsdk:"automount_service_account_token"`
+	ImagePullSecrets             []string          `tfsdk:"image_pull_secrets"`
+	Labels                       map[string]string `tfsdk:"labels"`
+	Annotations                  map[string]string `tfsdk:"annotations"`
+	CreationDate                 types.String      `tfsdk:"creation_date"`
+}
+
+func kubernetesServiceAccountRead(ctx context.Context, client *APIClient, m *kubernetesServiceAccountDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	namespace := m.Namespace.ValueString()
+	name := m.Name.ValueString()
 
 	var account struct {
 		UID                          string            `json:"uid"`
@@ -168,18 +187,14 @@ func kubernetesServiceAccountRead(ctx context.Context, client *APIClient, d *k8s
 		return fmt.Errorf("failed to read service account %s/%s: %w", namespace, name, err)
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"uid":                             account.UID,
-		"is_system":                       account.IsSystem,
-		"automount_service_account_token": account.AutomountServiceAccountToken,
-		"image_pull_secrets":              account.ImagePullSecrets,
-		"labels":                          stringMap(account.Labels),
-		"annotations":                     stringMap(account.Annotations),
-		"creation_date":                   account.CreationDate,
-	}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-service-account-%d-%s-%s", endpointID, namespace, name))
+	m.UID = types.StringValue(account.UID)
+	m.IsSystem = types.BoolValue(account.IsSystem)
+	m.AutomountServiceAccountToken = types.BoolValue(account.AutomountServiceAccountToken)
+	m.ImagePullSecrets = k8sDSList(account.ImagePullSecrets)
+	m.Labels = k8sDSStringMapOf(account.Labels)
+	m.Annotations = k8sDSStringMapOf(account.Annotations)
+	m.CreationDate = types.StringValue(account.CreationDate)
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-service-account-%d-%s-%s", endpointID, namespace, name))
 	return nil
 }
 
@@ -212,18 +227,43 @@ func newKubernetesApplicationDataSource() datasource.DataSource {
 			// above are the ones worth acting on, and this carries the rest.
 			"details": k8sDSComputedString("The whole response as Portainer returns it, encoded as JSON. Decode it with `jsondecode()` for the pod, container and resource detail the attributes above do not cover."),
 		},
-	}, nil, kubernetesApplicationRead)
+	}, kubernetesApplicationRead)
 }
 
-func kubernetesApplicationRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
-	namespace := d.Get("namespace").(string)
-	name := d.Get("name").(string)
+type kubernetesApplicationDSModel struct {
+	ID               types.String      `tfsdk:"id"`
+	EndpointID       types.Int64       `tfsdk:"endpoint_id"`
+	Namespace        types.String      `tfsdk:"namespace"`
+	Name             types.String      `tfsdk:"name"`
+	ResourceType     types.String      `tfsdk:"resource_type"`
+	UID              types.String      `tfsdk:"uid"`
+	Kind             types.String      `tfsdk:"kind"`
+	Image            types.String      `tfsdk:"image"`
+	Status           types.String      `tfsdk:"status"`
+	RunningPods      types.Int64       `tfsdk:"running_pods"`
+	TotalPods        types.Int64       `tfsdk:"total_pods"`
+	ApplicationType  types.String      `tfsdk:"application_type"`
+	ApplicationOwner types.String      `tfsdk:"application_owner"`
+	DeploymentType   types.String      `tfsdk:"deployment_type"`
+	StackID          types.String      `tfsdk:"stack_id"`
+	StackName        types.String      `tfsdk:"stack_name"`
+	ServiceName      types.String      `tfsdk:"service_name"`
+	ServiceType      types.String      `tfsdk:"service_type"`
+	LoadBalancerIP   types.String      `tfsdk:"load_balancer_ip"`
+	Labels           map[string]string `tfsdk:"labels"`
+	CreationDate     types.String      `tfsdk:"creation_date"`
+	Details          types.String      `tfsdk:"details"`
+}
+
+func kubernetesApplicationRead(ctx context.Context, client *APIClient, m *kubernetesApplicationDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
+	namespace := m.Namespace.ValueString()
+	name := m.Name.ValueString()
 
 	applicationURL := fmt.Sprintf("%s/kubernetes/%d/namespaces/%s/applications/%s",
 		client.Endpoint, endpointID, url.PathEscape(namespace), url.PathEscape(name))
-	if v, ok := d.GetOk("resource_type"); ok && v.(string) != "" {
-		applicationURL += "?resourceType=" + url.QueryEscape(v.(string))
+	if v := m.ResourceType.ValueString(); v != "" {
+		applicationURL += "?resourceType=" + url.QueryEscape(v)
 	}
 
 	body, err := apiGETRaw(ctx, client, applicationURL)
@@ -253,28 +293,24 @@ func kubernetesApplicationRead(ctx context.Context, client *APIClient, d *k8sDSD
 		return fmt.Errorf("failed to parse application %s/%s: %w", namespace, name, err)
 	}
 
-	if err := d.SetFields(map[string]interface{}{
-		"uid":               application.UID,
-		"kind":              application.Kind,
-		"image":             application.Image,
-		"status":            application.Status,
-		"running_pods":      application.RunningPodsCount,
-		"total_pods":        application.TotalPodsCount,
-		"application_type":  application.ApplicationType,
-		"application_owner": application.ApplicationOwner,
-		"deployment_type":   application.DeploymentType,
-		"stack_id":          application.StackID,
-		"stack_name":        application.StackName,
-		"service_name":      application.ServiceName,
-		"service_type":      application.ServiceType,
-		"load_balancer_ip":  application.LoadBalancerIPAddress,
-		"labels":            stringMap(application.Labels),
-		"creation_date":     application.CreationDate,
-		"details":           string(body),
-	}); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-application-%d-%s-%s", endpointID, namespace, name))
+	m.UID = types.StringValue(application.UID)
+	m.Kind = types.StringValue(application.Kind)
+	m.Image = types.StringValue(application.Image)
+	m.Status = types.StringValue(application.Status)
+	m.RunningPods = types.Int64Value(int64(application.RunningPodsCount))
+	m.TotalPods = types.Int64Value(int64(application.TotalPodsCount))
+	m.ApplicationType = types.StringValue(application.ApplicationType)
+	m.ApplicationOwner = types.StringValue(application.ApplicationOwner)
+	m.DeploymentType = types.StringValue(application.DeploymentType)
+	m.StackID = types.StringValue(application.StackID)
+	m.StackName = types.StringValue(application.StackName)
+	m.ServiceName = types.StringValue(application.ServiceName)
+	m.ServiceType = types.StringValue(application.ServiceType)
+	m.LoadBalancerIP = types.StringValue(application.LoadBalancerIPAddress)
+	m.Labels = k8sDSStringMapOf(application.Labels)
+	m.CreationDate = types.StringValue(application.CreationDate)
+	m.Details = types.StringValue(string(body))
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-application-%d-%s-%s", endpointID, namespace, name))
 	return nil
 }
 
@@ -295,40 +331,52 @@ func newKubernetesResourceCountsDataSource() datasource.DataSource {
 			"secrets":      k8sDSComputedInt("Secrets in the cluster."),
 			"volumes":      k8sDSComputedInt("Volumes in the cluster."),
 		},
-	}, nil, kubernetesResourceCountsRead)
+	}, kubernetesResourceCountsRead)
 }
 
-func kubernetesResourceCountsRead(ctx context.Context, client *APIClient, d *k8sDSData) error {
-	endpointID := d.Get("endpoint_id").(int)
+type kubernetesResourceCountsDSModel struct {
+	ID           types.String `tfsdk:"id"`
+	EndpointID   types.Int64  `tfsdk:"endpoint_id"`
+	Applications types.Int64  `tfsdk:"applications"`
+	Namespaces   types.Int64  `tfsdk:"namespaces"`
+	Services     types.Int64  `tfsdk:"services"`
+	Ingresses    types.Int64  `tfsdk:"ingresses"`
+	ConfigMaps   types.Int64  `tfsdk:"config_maps"`
+	Secrets      types.Int64  `tfsdk:"secrets"`
+	Volumes      types.Int64  `tfsdk:"volumes"`
+}
+
+func kubernetesResourceCountsRead(ctx context.Context, client *APIClient, m *kubernetesResourceCountsDSModel) error {
+	endpointID := m.EndpointID.ValueInt64()
 
 	// Each count is its own endpoint answering with a bare number. They are
 	// read in a fixed order so a failure names the same resource every time.
 	counts := []struct {
-		attribute string
+		attribute *types.Int64
 		path      string
 	}{
-		{"applications", "applications"},
-		{"namespaces", "namespaces"},
-		{"services", "services"},
-		{"ingresses", "ingresses"},
-		{"config_maps", "configmaps"},
-		{"secrets", "secrets"},
-		{"volumes", "volumes"},
+		{&m.Applications, "applications"},
+		{&m.Namespaces, "namespaces"},
+		{&m.Services, "services"},
+		{&m.Ingresses, "ingresses"},
+		{&m.ConfigMaps, "configmaps"},
+		{&m.Secrets, "secrets"},
+		{&m.Volumes, "volumes"},
 	}
 
-	fields := make(map[string]interface{}, len(counts))
-	for _, count := range counts {
+	values := make([]int64, len(counts))
+	for i, count := range counts {
 		var value int
 		countURL := fmt.Sprintf("%s/kubernetes/%d/%s/count", client.Endpoint, endpointID, count.path)
 		if err := doJSON(ctx, client, http.MethodGet, countURL, nil, &value); err != nil {
 			return fmt.Errorf("failed to count the %s of environment %d: %w", count.path, endpointID, err)
 		}
-		fields[count.attribute] = value
+		values[i] = int64(value)
+	}
+	for i, count := range counts {
+		*count.attribute = types.Int64Value(values[i])
 	}
 
-	if err := d.SetFields(fields); err != nil {
-		return err
-	}
-	d.SetID(fmt.Sprintf("portainer-kubernetes-resource-counts-%d", endpointID))
+	m.ID = types.StringValue(fmt.Sprintf("portainer-kubernetes-resource-counts-%d", endpointID))
 	return nil
 }

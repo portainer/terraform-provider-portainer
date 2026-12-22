@@ -13,17 +13,7 @@ The `portainer_auth` ephemeral resource logs in to Portainer with a username and
 
 ## Example Usage
 
-```hcl
-ephemeral "portainer_auth" "session" {
-  username = var.portainer_user
-  password = var.portainer_password
-}
-
-provider "restapi" {
-  uri     = var.portainer_url
-  headers = { Authorization = "Bearer ${ephemeral.portainer_auth.session.jwt}" }
-}
-```
+{{ codefile "hcl" "examples/ephemeral-resources/portainer_auth/ephemeral-resource.tf" }}
 
 ## Lifecycle & Behavior
 

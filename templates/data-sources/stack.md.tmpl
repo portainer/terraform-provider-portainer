@@ -13,20 +13,7 @@ The `portainer_stack` data source allows you to look up an existing Portainer st
 
 ### Look up a stack by name
 
-```hcl
-data "portainer_environment" "local" {
-  name = "local"
-}
-
-data "portainer_stack" "nginx" {
-  name        = "nginx-stack"
-  endpoint_id = data.portainer_environment.local.id
-}
-
-output "stack_id" {
-  value = data.portainer_stack.nginx.id
-}
-```
+{{ codefile "hcl" "examples/data-sources/portainer_stack/data-source.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 

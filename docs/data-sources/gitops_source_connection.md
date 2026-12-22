@@ -15,10 +15,10 @@ The `portainer_gitops_source_connection` data source asks Portainer to test whet
 
 ```hcl
 data "portainer_gitops_source_connection" "check" {
-  url             = "https://github.com/acme/infra.git"
-  username        = "ci-bot"
-  password        = var.git_token
-  fail_on_error   = true
+  url           = "https://github.com/acme/infra.git"
+  username      = "ci-bot"
+  password      = var.git_token
+  fail_on_error = true
 }
 
 resource "portainer_gitops_source" "infra" {
@@ -47,8 +47,11 @@ output "infra_reachable" {
 
 ### Optional
 
+- `authentication_type` (String) How the credentials authenticate during the test: `basic` or `token`. Business Edition 2.45 or later.
 - `fail_on_error` (Boolean) Whether a failing connection makes the data source itself fail. Defaults to false, which reports the outcome in `success` and `error`.
+- `git_provider` (String) Git hosting provider of the repository: `custom`, `github`, `gitlab`, `bitbucket-cloud`, `bitbucket-datacenter`, `azure-devops` or `gitea-forgejo`. Business Edition 2.45 or later.
 - `password` (String, Sensitive) Password or personal access token paired with `username`.
+- `shared_credential_id` (Number) Identifier of a shared Git credential to test with instead of `username` and `password`. Business Edition 2.45 or later.
 - `source_id` (Number) Identifier of a stored GitOps source to test. Mutually exclusive with `url`; exactly one of the two is required.
 - `tls_skip_verify` (Boolean) Whether to skip TLS certificate verification during the test.
 - `url` (String) Repository URL to test without storing a source, for validating credentials before creating one. Mutually exclusive with `source_id`.

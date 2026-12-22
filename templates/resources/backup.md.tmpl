@@ -14,12 +14,7 @@ The backup is encrypted using the password.
 > **See also:** the [`portainer_backup` action](../actions/backup.md) (Terraform >= 1.14) runs the same operation on demand or from a lifecycle `action_trigger`, without a resource in state.
 
 ## Example Usage
-```hcl
-resource "portainer_backup" "backup" {
-  password    = "your-backup-password"
-  output_path = "backup.tar.gz"
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_backup/resource.tf" }}
 - [Example on GitHub](https://github.com/portainer/terraform-provider-portainer/tree/main/examples/backup)
 
 ## Lifecycle & Behavior

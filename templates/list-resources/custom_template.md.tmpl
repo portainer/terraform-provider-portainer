@@ -15,24 +15,11 @@ The `portainer_custom_template` list resource lists the Portainer custom templat
 
 ### List everything (`main.tfquery.hcl`)
 
-```hcl
-list "portainer_custom_template" "all" {
-  provider = portainer
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_custom_template/list-resource.tfquery.hcl" }}
 
 ### Filter and include the full resource
 
-```hcl
-list "portainer_custom_template" "selected" {
-  provider         = portainer
-  include_resource = true
-
-  config {
-    title = "web"
-  }
-}
-```
+{{ codefile "hcl" "examples/list-resources/portainer_custom_template/list-resource-filter-and-include-the-full-resource.tfquery.hcl" }}
 
 ```shell
 terraform query

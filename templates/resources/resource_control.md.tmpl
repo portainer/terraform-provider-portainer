@@ -35,46 +35,13 @@ This resource can either:
 When creating a Docker secret with the `portainer_docker_secret` resource, Portainer automatically generates a ResourceControl.
 You can apply permissions using the returned `resource_control_id`:
 
-```hcl
-resource "portainer_docker_secret" "example" {
-  endpoint_id = 3
-  name        = "my_secret"
-  data        = base64encode("sensitive-value")
-}
-
-resource "portainer_resource_control" "secret_access" {
-  resource_control_id = portainer_docker_secret.example.resource_control_id
-
-  type                = 5                # Resource type for Docker secrets
-  administrators_only = false
-  public              = false
-  teams               = [1]
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_resource_control/resource.tf" }}
 
 ---
 
 ## 📦 **2. ResourceControl for a Docker Stack**
 
-```hcl
-resource "portainer_stack" "standalone" {
-  name            = "my-stack"
-  deployment_type = "standalone"
-  method          = "file"
-  endpoint_id     = 3
-
-  stack_file_path = "${path.module}/docker-compose.yml"
-}
-
-resource "portainer_resource_control" "stack_access" {
-  resource_id         = portainer_stack.standalone.id
-  type                = 6                  # Stack
-  administrators_only = false
-  public              = false
-  teams               = [8]
-  users               = []
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_resource_control/resource-2-resourcecontrol-for-a-docker-stack.tf" }}
 
 ---
 

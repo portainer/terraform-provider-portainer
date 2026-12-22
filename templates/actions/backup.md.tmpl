@@ -15,26 +15,7 @@ The `portainer_backup` action downloads an encrypted backup archive of the Porta
 
 ### Run it from a lifecycle `action_trigger`
 
-```hcl
-action "portainer_backup" "before_upgrade" {
-  config {
-    output_path = "portainer-backup.tar.gz"
-    password    = var.backup_password
-  }
-}
-
-# Back Portainer up before the Helm release that runs it is upgraded.
-resource "helm_release" "portainer" {
-  # ...
-
-  lifecycle {
-    action_trigger {
-      events  = [before_update]
-      actions = [action.portainer_backup.before_upgrade]
-    }
-  }
-}
-```
+{{ codefile "hcl" "examples/actions/portainer_backup/action.tf" }}
 
 ### Run it on demand
 

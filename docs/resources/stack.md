@@ -15,10 +15,10 @@ You can deploy stacks in `standalone`, `swarm`, or `kubernetes` environments and
 ### Deploy Standalone Stack from String
 ```hcl
 resource "portainer_stack" "standalone_string" {
-  name              = "your-standalone"
-  deployment_type   = "standalone"
-  method            = "string"
-  endpoint_id       = 1
+  name            = "your-standalone"
+  deployment_type = "standalone"
+  method          = "string"
+  endpoint_id     = 1
 
   stack_file_content = <<-EOT
     version: "3"
@@ -36,11 +36,11 @@ resource "portainer_stack" "standalone_string" {
 ### Deploy Standalone Stack from File
 ```hcl
 resource "portainer_stack" "standalone_file" {
-  name              = "your-standalone-file"
-  deployment_type   = "standalone"
-  method            = "file"
-  endpoint_id       = 1
-  stack_file_path   = "./docker-compose.yml"
+  name            = "your-standalone-file"
+  deployment_type = "standalone"
+  method          = "file"
+  endpoint_id     = 1
+  stack_file_path = "./docker-compose.yml"
 
   env {
     name  = "MY_VAR"
@@ -59,18 +59,18 @@ resource "portainer_stack" "standalone_repo" {
   repository_reference_name = "refs/heads/main"
   file_path_in_repository   = "docker-compose.yml"
   tlsskip_verify            = false
-  additional_files            = [
+  additional_files = [
     "some-other-docker-compose.yml"
   ]
-  
+
   # Optional GitOps enhancements:
-  stack_webhook             = true                      # Enables GitOps webhook
-  update_interval           = "5m"                       # Auto-update interval
-  pull_image                = true                       # Pull latest image on update
-  force_update              = true                       # Prune services not in compose file
-  git_repository_authentication = true                   # If authentication is required
-  repository_username       = "gituser"
-  repository_password       = "secure"
+  stack_webhook                 = true # Enables GitOps webhook
+  update_interval               = "5m" # Auto-update interval
+  pull_image                    = true # Pull latest image on update
+  force_update                  = true # Prune services not in compose file
+  git_repository_authentication = true # If authentication is required
+  repository_username           = "gituser"
+  repository_password           = "secure"
 }
 
 output "webhook_url" {
@@ -83,16 +83,16 @@ output "webhook_url" {
 ### Deploy Standalone Stack from Git Repository (Ephemeral Credentials)
 ```hcl
 resource "portainer_stack" "standalone_repo_ephemeral" {
-  name                      = "your-standalone-repo"
-  deployment_type           = "standalone"
-  method                    = "repository"
-  endpoint_id               = 1
+  name            = "your-standalone-repo"
+  deployment_type = "standalone"
+  method          = "repository"
+  endpoint_id     = 1
 
   # Ephemeral (write-only) Git credentials
-  repository_url_wo         = "https://github.com/example/private-repo"
-  repository_username_wo    = "gituser"
-  repository_password_wo    = "super-secret-token"
-  repository_wo_version     = 1
+  repository_url_wo      = "https://github.com/example/private-repo"
+  repository_username_wo = "gituser"
+  repository_password_wo = "super-secret-token"
+  repository_wo_version  = 1
 
   repository_reference_name = "refs/heads/main"
   file_path_in_repository   = "docker-compose.yml"
@@ -101,10 +101,10 @@ resource "portainer_stack" "standalone_repo_ephemeral" {
     "some-other-docker-compose.yml"
   ]
 
-  stack_webhook             = true
-  update_interval           = "10m"
-  pull_image                = true
-  force_update              = true
+  stack_webhook                 = true
+  update_interval               = "10m"
+  pull_image                    = true
+  force_update                  = true
   git_repository_authentication = true
 
   env {
@@ -166,11 +166,11 @@ resource "portainer_stack" "app_with_registries" {
 ### Deploy Stack with Access Control
 ```hcl
 resource "portainer_stack" "restricted_stack" {
-  name             = "restricted-stack"
-  deployment_type  = "standalone"
-  method           = "string"
-  endpoint_id      = 1
-  
+  name            = "restricted-stack"
+  deployment_type = "standalone"
+  method          = "string"
+  endpoint_id     = 1
+
   stack_file_content = <<-EOT
     version: "3"
     services:
@@ -266,16 +266,16 @@ resource "portainer_stack" "swarm_repo" {
 ### Deploy Swarm Stack from Git Repository (Ephemeral Credentials)
 ```hcl
 resource "portainer_stack" "swarm_repo_ephemeral" {
-  name                      = "your-swarm-repo"
-  deployment_type           = "swarm"
-  method                    = "repository"
-  endpoint_id               = 1
+  name            = "your-swarm-repo"
+  deployment_type = "swarm"
+  method          = "repository"
+  endpoint_id     = 1
 
   # Ephemeral (write-only) credentials
-  repository_url_wo         = "https://github.com/example/private-repo"
-  repository_username_wo    = "gituser"
-  repository_password_wo    = "super-secret-token"
-  repository_wo_version     = 1   # bump this value to trigger rotation
+  repository_url_wo      = "https://github.com/example/private-repo"
+  repository_username_wo = "gituser"
+  repository_password_wo = "super-secret-token"
+  repository_wo_version  = 1 # bump this value to trigger rotation
 
   repository_reference_name = "refs/heads/main"
   file_path_in_repository   = "docker-compose.yml"
@@ -290,11 +290,11 @@ resource "portainer_stack" "swarm_repo_ephemeral" {
 ### Deploy Kubernetes Stack from String
 ```hcl
 resource "portainer_stack" "k8s_string" {
-  name              = "k8s-inline"
-  deployment_type   = "kubernetes"
-  method            = "string"
-  endpoint_id       = 2
-  namespace         = "default"
+  name               = "k8s-inline"
+  deployment_type    = "kubernetes"
+  method             = "string"
+  endpoint_id        = 2
+  namespace          = "default"
   stack_file_content = <<-EOT
     apiVersion: v1
     kind: Pod
@@ -321,7 +321,7 @@ resource "portainer_stack" "k8s_repo" {
   file_path_in_repository   = "kube.yaml"
   namespace                 = "default"
   compose_format            = true
-  additional_files            = [
+  additional_files = [
     "some-other-file.yaml"
   ]
 }
@@ -329,16 +329,16 @@ resource "portainer_stack" "k8s_repo" {
 ### Deploy Kubernetes Stack from Repository (Ephemeral Credentials)
 ```hcl
 resource "portainer_stack" "k8s_repo_ephemeral" {
-  name                      = "kube-stack"
-  deployment_type           = "kubernetes"
-  method                    = "repository"
-  endpoint_id               = 2
+  name            = "kube-stack"
+  deployment_type = "kubernetes"
+  method          = "repository"
+  endpoint_id     = 2
 
   # Ephemeral (write-only) Git credentials
-  repository_url_wo         = "https://github.com/example/private-repo"
-  repository_username_wo    = "gituser"
-  repository_password_wo    = "super-secret-token"
-  repository_wo_version     = 1
+  repository_url_wo      = "https://github.com/example/private-repo"
+  repository_username_wo = "gituser"
+  repository_password_wo = "super-secret-token"
+  repository_wo_version  = 1
 
   repository_reference_name = "refs/heads/main"
   file_path_in_repository   = "kube.yaml"
@@ -494,7 +494,7 @@ Note that a stack can be reported as failed for reasons that have nothing to do 
 
 - `active` (Boolean) Whether the stack should be running. Set to false to stop the stack.
 - `additional_files` (List of String) List of additional Compose file paths to use when deploying from Git repository.
-- `additional_helm_values_files` (List of String) List of additional Helm values files (e.g. values-prod.yaml). Only used with helm_chart_path.
+- `additional_helm_values_files` (List of String) List of additional Helm values files (e.g. values-prod.yaml). Only used with helm_chart_path. Changed in place.
 - `atomic` (Boolean) Helm chart stacks only (deployment_type 'kubernetes', method 'repository' with helm_chart_path), Portainer Business Edition 3.1 or later: whether a failed Helm deployment is rolled back automatically (Helm --rollback-on-failure). Leaving it out sends nothing and keeps the choice Portainer has recorded; it is read back only while configured. Changed in place.
 - `authorized_teams` (Set of Number) List of team IDs authorized to access this stack (only if ownership is restricted).
 - `authorized_users` (Set of Number) List of user IDs authorized to access this stack (only if ownership is restricted).
@@ -506,7 +506,7 @@ Note that a stack can be reported as failed for reasons that have nothing to do 
 - `filesystem_path` (String) Local filesystem path on the host used when support_relative_path is true. Maps to the repository working directory.
 - `force_update` (Boolean) Whether to prune unused services/networks during stack update (default: true)
 - `git_repository_authentication` (Boolean) Whether the Git repository requires authentication. When true, repository_username and repository_password (or their write-only equivalents) are sent to Portainer.
-- `helm_chart_path` (String) Path to a Helm chart folder in the Git repository (must contain Chart.yaml). Only used when deployment_type is 'kubernetes' and method is 'repository'.
+- `helm_chart_path` (String) Path to a Helm chart folder in the Git repository (must contain Chart.yaml). Only used when deployment_type is 'kubernetes' and method is 'repository'. Changed in place to another chart folder (Portainer Business Edition 2.45 or later; an older server reports an error and the stack has to be replaced); setting or removing it replaces the stack.
 - `kubernetes_force_apply` (Boolean) Kubernetes stacks only, Portainer 3.0 or later: whether a deployment deletes and recreates a Kubernetes resource whose immutable fields changed instead of failing on it. Recreating destroys the resource and everything tied to its identity. Portainer leaves it off when this is left out; leaving it out keeps the choice Portainer has recorded and sends nothing. Changed in place for method 'repository'; for the other methods a change replaces the stack.
 - `kubernetes_prune` (Boolean) Kubernetes stacks only, Portainer 3.0 or later: whether a deployment deletes the Kubernetes resources an earlier deployment applied that the manifest no longer declares. Portainer prunes when this is left out; leaving it out keeps the choice Portainer has recorded and sends nothing, so older Portainer versions are unaffected. Changed in place for method 'repository'; for the other methods Portainer can only set it on create, so a change replaces the stack.
 - `manifest_url` (String) URL to a remote Kubernetes manifest used when deployment_type is 'kubernetes' and method is 'url'. Changing this value forces resource recreation.
@@ -519,7 +519,7 @@ Note that a stack can be reported as failed for reasons that have nothing to do 
 - `repository_password` (String, Sensitive) Password or personal access token used to authenticate against the Git repository. Stored in state as a sensitive value.
 - `repository_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only repository password (supports ephemeral values; not stored in Terraform state).
 - `repository_reference_name` (String) Git reference (branch or tag) used by Portainer when deploying from the repository. Defaults to refs/heads/main.
-- `repository_url` (String) URL of the Git repository used to deploy the stack when method is 'repository'. Changing this value forces resource recreation.
+- `repository_url` (String) URL of the Git repository used to deploy the stack when method is 'repository'. Changed in place to another URL (the server must apply RepositoryURL of POST /stacks/{id}/git; one that ignores it is reported as an error and the stack has to be replaced). Setting or removing it, or changing it while source_id is set, replaces the stack.
 - `repository_url_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only repository URL (supports ephemeral values; not stored in Terraform state).
 - `repository_username` (String) Username used to authenticate against the Git repository.
 - `repository_username_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only repository username (supports ephemeral values).
@@ -584,7 +584,10 @@ Optional:
 - `support_relative_path`: Defaults to `false`.
 - `compose_format`: Defaults to `false`.
 - `tlsskip_verify`: Defaults to `false`.
-- `helm_chart_path`: When set, `file_path_in_repository` is not required.
+- `helm_chart_path`: When set, `file_path_in_repository` is not required. Another chart folder is applied in place through the Git settings update (`HelmChartPath`, Portainer BE 2.45+); setting or removing it replaces the stack. A server that keeps the old folder is reported as an error, and the stack has to be replaced (`terraform apply -replace=...`).
+- `additional_helm_values_files`: Sent with `helm_chart_path` on create and on every Git settings update (`HelmValuesFiles`), so a changed list is applied in place; removing it sends an empty list.
+- `repository_url`: Another URL is applied in place through the Git settings update (`RepositoryURL`) and the stack keeps its ID. It is not sent while `source_id` is set (the Source provides the URL); setting or removing it, or changing it together with or while `source_id` is set, replaces the stack. A server that keeps the old URL is reported as an error, and the stack has to be replaced.
+- `kubernetes_prune` / `kubernetes_force_apply`: Kubernetes stacks only (Portainer 3.0+). Sent only when configured: as `Prune` / `ForceApply` on create and as `KubernetesPrune` / `KubernetesForceApply` on the Git settings update.
 - `atomic`: Helm chart stacks only (Portainer BE 3.1+). Sent on create and on every Git settings update only when configured; removing it leaves Portainer's recorded choice alone. Portainer before 3.1 ignores it on create, which then shows as a difference on the next plan.
 
 ## Arguments by Deployment Method
@@ -628,7 +631,7 @@ Terraform 1.12 and later can also import by resource identity: `endpoint_id`, th
 
 ```hcl
 import {
-  to       = portainer_stack.example
+  to = portainer_stack.example
   identity = {
     endpoint_id     = 1
     id              = "5"

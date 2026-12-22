@@ -13,16 +13,7 @@ Manages Portainer's scheduled backup to local storage on the Portainer host, inc
 
 ## Example Usage
 
-```hcl
-resource "portainer_backup_local_settings" "nightly" {
-  cron_rule      = "0 3 * * *"
-  retention_days = 14
-
-  # Required in FIPS mode (Portainer BE 3.1+); keeps it out of state:
-  # password_wo         = var.backup_archive_password
-  # password_wo_version = 1
-}
-```
+{{ codefile "hcl" "examples/resources/portainer_backup_local_settings/resource.tf" }}
 
 {{ .SchemaMarkdown | trimspace }}
 
@@ -38,6 +29,4 @@ Removing the resource stops managing the settings; Portainer has no endpoint to 
 
 The local backup settings are instance-wide, so any import ID works:
 
-```shell
-terraform import portainer_backup_local_settings.example portainer-backup-local-settings
-```
+{{ codefile "shell" "examples/resources/portainer_backup_local_settings/import.sh" }}
