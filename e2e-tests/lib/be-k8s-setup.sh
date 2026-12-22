@@ -83,5 +83,9 @@ printf 'apiVersion: gateway.networking.k8s.io/v1\nkind: GatewayClass\nmetadata:\
 echo "export PORTAINER_ACC_K8S_ENV_ID=${ENV_ID}"
 if [ -n "${GITHUB_ENV:-}" ]; then
   echo "PORTAINER_ACC_K8S_ENV_ID=${ENV_ID}" >>"${GITHUB_ENV}"
+  # The Edge Agent replaced the agent `make k3d-export-ip` exported, so no
+  # agent answers on that address any more: TestAccEnvironment_kubernetesAgent
+  # skips.
+  echo "ACC_K8S_AGENT_ADDRESS=" >>"${GITHUB_ENV}"
 fi
 echo "✅ k3d is environment ${ENV_ID}" >&2

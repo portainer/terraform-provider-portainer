@@ -113,12 +113,30 @@ func dockerContainerRecreateRun(ctx context.Context, client *APIClient, plan *do
 	envID := plan.EnvironmentID.ValueInt64()
 	container := plan.Container.ValueString()
 
-	recreateURL := fmt.Sprintf("%s/docker/%d/containers/%s/recreate", client.Endpoint, envID, url.PathEscape(container))
-	payload := map[string]interface{}{"PullImage": plan.PullImage.ValueBool()}
 	var headers map[string]string
 	if node := plan.NodeName.ValueString(); node != "" {
 		headers = map[string]string{"X-PortainerAgent-Target": node}
 	}
+
+	// Portainer renames the old container to "<name>-old" before it
+	// disconnects its networks by the identifier in the URL, so Portainer
+	// 3.0 and 3.1 fail with "endpoint <name> not found" when given a name.
+	// The container ID stays valid through the rename.
+	var inspected struct {
+		ID string `json:"Id"`
+	}
+	inspectURL := fmt.Sprintf("%s/endpoints/%d/docker/containers/%s/json", client.Endpoint, envID, url.PathEscape(container))
+	if err := doJSONWithHeaders(ctx, client, http.MethodGet, inspectURL, nil, &inspected, headers); err != nil {
+		diags.AddError("Failed to recreate the container", fmt.Sprintf("failed to find container %s in environment %d: %s", container, envID, err))
+		return
+	}
+	containerID := inspected.ID
+	if containerID == "" {
+		containerID = container
+	}
+
+	recreateURL := fmt.Sprintf("%s/docker/%d/containers/%s/recreate", client.Endpoint, envID, url.PathEscape(containerID))
+	payload := map[string]interface{}{"PullImage": plan.PullImage.ValueBool()}
 	var created struct {
 		ID string `json:"Id"`
 	}

@@ -454,10 +454,11 @@ func TestOmniNodeRebootAction(t *testing.T) {
 func TestDockerContainerRecreateAction(t *testing.T) {
 	t.Parallel()
 	mock := NewMockServer(t)
-	mock.On("POST", "/docker/2/containers/web/recreate", RespondJSON(http.StatusOK, map[string]any{"Id": "new123"}))
+	mock.On("GET", "/endpoints/2/docker/containers/web/json", RespondJSON(http.StatusOK, map[string]any{"Id": "abc123"}))
+	mock.On("POST", "/docker/2/containers/abc123/recreate", RespondJSON(http.StatusOK, map[string]any{"Id": "new123"}))
 	testAction(t, actionConfig(mock, "portainer_docker_container_recreate", `environment_id = 2
     container      = "web"
-    pull_image     = true`), expectRequests(mock, "POST /docker/2/containers/web/recreate"))
+    pull_image     = true`), expectRequests(mock, "GET /endpoints/2/docker/containers/web/json", "POST /docker/2/containers/abc123/recreate"))
 }
 
 func TestHelmRollbackAction(t *testing.T) {
